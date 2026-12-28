@@ -1,0 +1,23 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vitest/config";
+
+// Upper-case drive letter on Windows, to match scripts/run-tests.mjs (see the comment there).
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = here.replace(/^[a-z]:/, (drive) => drive.toUpperCase());
+
+export default defineConfig({
+  root,
+  test: {
+    environment: "node",
+    include: ["**/*.test.ts"],
+    exclude: ["node_modules/**", ".next/**"],
+  },
+  resolve: {
+    alias: {
+      "@/": path.join(root, "/"),
+      // "server-only" throws when imported outside Next's server build. In tests it is a no-op.
+      "server-only": path.join(root, "test", "server-only-stub.ts"),
+    },
+  },
+});
