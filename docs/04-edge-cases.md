@@ -37,7 +37,7 @@ Each row needs a handled behaviour in the app and should be tested. IDs are used
 
 | ID | Situation | Expected behaviour |
 |---|---|---|
-| E22 | Salesperson tries to send before approval | No Send button; direct request to the send action is refused by the server and logged |
+| E22 | Salesperson tries to send before approval | No Send button until approved; a direct request to the send action is refused by the server and logged. Once approved, the owning salesperson or an approver can send |
 | E23 | Salesperson tries to approve their own proposal | Refused |
 | E24 | Approver requests changes | Comment required, status back to `in_review`, salesperson sees the comment |
 | E25 | Submit with open `[Needs input]` or fact-check flags | Refused with the list of what to fix |
@@ -49,7 +49,7 @@ Each row needs a handled behaviour in the app and should be tested. IDs are used
 |---|---|---|
 | E27 | Approved and sent | PDF created and stored, email sent with link + PDF, status `sent`, share link works in a private window |
 | E28 | PDF creation fails | `send_failed` with "PDF could not be created", nothing emailed, Retry |
-| E29 | SMTP auth fails or times out | Retries, then `send_failed` with the SMTP error code, Retry |
+| E29 | SMTP auth fails or the server refuses before sending started | Retries, then `send_failed` with the SMTP error code, delivery `failed`, Retry |
 | E30 | Send clicked twice | Lock: one email only |
 | E31 | Content changed after approval, then send attempted | Refused: fingerprint mismatch |
 | E32 | Share link with wrong token | Generic "not found" page, no detail leaked |
@@ -69,6 +69,13 @@ Each row needs a handled behaviour in the app and should be tested. IDs are used
 | ID | Situation | Expected behaviour |
 |---|---|---|
 | E38 | New proposal for a client who already has an open one | Warning with a link to the existing proposal; "create anyway" is logged |
-| E39 | Send retried after the email actually went out (e.g. timeout after delivery) | Message id recorded; a second email for the same approved version is refused |
+| E39 | SMTP times out or the connection drops after sending started (the email may have gone) | Delivery `uncertain`, status `send_failed`. Retry requires ticking "I checked the koyaops Sent folder and it was not sent", and the confirmation is logged. If a `sent` delivery already exists for this approved version, a second email is refused |
 | E40 | Claude succeeds but saving the sections fails | Save retried; if it still fails, AI output kept in `ai_calls`, "Recover draft" button restores it without a new Claude call |
-| E41 | A proposal is stuck in `generating` or `sending` (server crashed mid-step) | Watchdog moves it to the failed state with "Timed out, please retry" and logs it; health page shows the watchdog's last run |
+| E41 | A proposal is stuck in `generating` or `sending` (server crashed mid-step) | Stuck check (on proposal page load, dashboard load, and the daily cron) moves it to the failed state with "Timed out, please retry" and logs it; a stuck send marks its delivery `uncertain` (see E39); health page shows the cron's last run |
+
+## From Mo's decisions (28 Dec)
+
+| ID | Situation | Expected behaviour |
+|---|---|---|
+| E42 | Admin arms a TEST MODE failure (e.g. force SMTP failure) | "TEST MODE" label clearly visible; only the next action fails; arming and use are both logged; the action after that behaves normally |
+| E43 | Regenerate a section while the proposal is `pending_approval`, `sending` or `sent` | Refused with a message; section unchanged |

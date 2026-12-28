@@ -25,9 +25,9 @@ Prompt: `Start Phase 1 from docs/05-build-phases.md. Plan first.`
 - Install: `@supabase/supabase-js`, `@supabase/ssr`, `@anthropic-ai/sdk`, `zod`, `nodemailer`, `@types/nodemailer`, `server-only`, `vitest`
 - `lib/supabase/` browser client, server client (cookies), admin client (secret key, `server-only`)
 - `lib/env.ts` validates env vars at startup with zod (names only in errors)
-- SQL migration in `supabase/migrations/` for all tables in `03-architecture.md`, RLS, policies, GRANTs. Mo runs it in the Supabase SQL editor (Claude Code gives the file, Mo pastes and runs)
-- Auth: `/login` page, middleware protecting everything except `/login` and `/p/*`, role helper `requireRole()`
-- Seed instructions for 2 demo users (salesperson, approver) created by Mo in the Supabase dashboard, roles set in `profiles`
+- SQL migration in `supabase/migrations/` for all tables in `03-architecture.md` (including `fact_check_flags`, `deliveries` and `profiles.is_admin`), RLS, policies, GRANTs. Mo runs it in the Supabase SQL editor (Claude Code gives the file, Mo pastes and runs)
+- Auth: `/login` page, `proxy.ts` (Next.js 16's name for middleware; follow the installed docs) protecting everything except `/login` and `/p/*`, role helper `requireRole()` plus an admin check on `is_admin`
+- Seed instructions for 2 demo users (salesperson, approver) created by Mo in the Supabase dashboard, roles set in `profiles`; the approver also gets `is_admin = true`. No third account
 - `lib/events.ts` `logEvent()` and `lib/retry.ts`
 - `.env.example`, Vitest set up, first tests for `retry` and env validation
 
@@ -41,7 +41,7 @@ Prompt: `Start Phase 2. Plan first.`
 - Generate (R2): Claude call, JSON output, sections saved, `ai_calls` logged, status machine with locks (A9)
 - `/proposals/[id]` editor: view and hand-edit sections (versions saved)
 - Submit for approval, approve (A2), request changes (A16)
-- Send: PDF, email via Gmail, share token page `/p/[token]` (R7, A12)
+- Send (owning salesperson or approver, once approved): PDF, email via Gmail, `deliveries` row, share token page `/p/[token]` (R7, A12)
 - Dashboard list with status (R8)
 
 Done when: one complete proposal goes from intake to a real email in Mo's inbox, the client link opens in a private window, every step appears in the timeline. Deployed.
@@ -56,7 +56,7 @@ Prompt: `Start Phase 3. Plan first.`
 - Deterministic fact check panel (A6)
 - Approval cleared on edit (A8), fingerprint check on send
 
-Done when: E3, E8, E9, E15, E16 to E21, E25, E31 behave as in `04-edge-cases.md`.
+Done when: E3, E8, E9, E15, E16 to E21, E25, E31, E43 behave as in `04-edge-cases.md`.
 
 ## Phase 4. Failure handling and polish (Thu)
 
@@ -66,9 +66,11 @@ Prompt: `Start Phase 4. Plan first.`
 - Logging-failure path (E34), health page (A15), usage panel (A11)
 - Timeline UI (A14), clear error copy everywhere, loading states, mobile check
 - Duplicate checks (A18), save-step retries and "Recover draft" (A19)
-- Vercel cron watchdog + heartbeat (A20); dashboard number cards and success metrics (A21)
-- A safe way to simulate failures for the demo: admin-only "test mode" toggles in `/admin/health` (e.g. force SMTP failure, force AI failure) that never touch real keys
+- Stuck check on proposal and dashboard page load, plus a daily Vercel cron watchdog + heartbeat (A20; check current Vercel Hobby cron limits before writing `vercel.json`); dashboard number cards, success metrics and a summary line built in code, no AI call (A21)
+- Uncertain deliveries: "I checked the koyaops Sent folder and it was not sent" confirmation before Retry, logged (A18, E39)
+- A safe way to simulate failures for the demo: admin-only TEST MODE toggles in `/admin/health` (e.g. force SMTP failure, force AI failure) that never touch real keys, are clearly labelled "TEST MODE" in the UI, affect only the next action, and are logged as events (A22, E42)
 - Unit tests for status transitions, fact check, fingerprint, lock behaviour
+- Stretch, only if time allows: "Duplicate as new version" for sent proposals
 
 Done when: every row in `04-edge-cases.md` has been tried and the result recorded in `06-test-plan.md`.
 

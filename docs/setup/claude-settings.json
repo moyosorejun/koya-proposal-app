@@ -30,6 +30,11 @@
       "Bash(cat .env*)",
       "Bash(type .env*)",
       "Bash(Get-Content .env*)",
+      "PowerShell(Get-Content .env*)",
+      "PowerShell(Get-Content ./.env*)",
+      "PowerShell(gc .env*)",
+      "PowerShell(cat .env*)",
+      "PowerShell(type .env*)",
       "Bash(git add .env*)",
       "Bash(git add -f *)"
     ]

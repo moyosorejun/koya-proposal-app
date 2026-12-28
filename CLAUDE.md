@@ -10,12 +10,13 @@ A small web app for Koya Talent's sales team. A salesperson enters discovery-cal
 
 Source of truth, in this order:
 1. `docs/brief/PRD.md` and `docs/brief/assets/*` (the client brief, never edit these)
-2. `docs/01-requirements.md` (every requirement with an ID: R = from the PRD, A = critical additions)
-3. `docs/02-quality-bar.md` (instructor feedback from Weeks 1 and 2, turned into engineering rules)
-4. `docs/03-architecture.md` (stack, data model, statuses, routes)
-5. `docs/04-edge-cases.md` (use cases and error workflows the build must handle)
-6. `docs/05-build-phases.md` (the order we build in, with "done when" checks)
-7. `docs/06-test-plan.md` and `docs/07-deliverables.md`
+2. `docs/decisions.md` (Mo's rulings where the docs disagreed; these win over items 3 to 8)
+3. `docs/01-requirements.md` (every requirement with an ID: R = from the PRD, A = critical additions)
+4. `docs/02-quality-bar.md` (instructor feedback from Weeks 1 and 2, turned into engineering rules)
+5. `docs/03-architecture.md` (stack, data model, statuses, routes)
+6. `docs/04-edge-cases.md` (use cases and error workflows the build must handle)
+7. `docs/05-build-phases.md` (the order we build in, with "done when" checks)
+8. `docs/06-test-plan.md` and `docs/07-deliverables.md`
 
 If two documents disagree, stop and ask Mo. Do not guess.
 
@@ -34,12 +35,12 @@ If two documents disagree, stop and ask Mo. Do not guess.
 1. **Secrets.** Never read, print, copy or commit `.env.local` or any `.env*` file except `.env.example` (names only, no values). Keys never appear in code, logs, screenshots, docs, test output or commit messages.
 2. **Server-only keys.** `ANTHROPIC_API_KEY`, `SUPABASE_SECRET_KEY`, `GMAIL_APP_PASSWORD` are used only in server code (route handlers, server actions, files that `import "server-only"`). Only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` may reach the browser.
 3. **Auth on everything.** Every API route and server action checks the signed-in user and their role before doing anything. No unauthenticated endpoint can change data. The only public page is the client proposal view, reached by an unguessable token, read-only.
-4. **No sending without approval.** The server refuses to email a proposal unless its status is `approved` and its approved content fingerprint matches the current content. This is enforced in the database update, not just by hiding a button.
-5. **No overlapping actions.** Generate, regenerate, approve and send each "claim" the proposal with a conditional status update (`UPDATE ... WHERE status = <expected> RETURNING`). If nothing is returned, another action is already running: show a clear message, do nothing.
+4. **No sending without approval.** The server refuses to email a proposal unless its status is `approved` (or `send_failed`, for Retry) and its approved content fingerprint matches the current content. This is enforced in the database update, not just by hiding a button. Before sending, the server checks `deliveries` and refuses if a `sent` row already exists for this proposal and fingerprint. Once approved, the owning salesperson or an approver may send.
+5. **No overlapping actions.** Generate, regenerate, approve and send each make a conditional update claim (`UPDATE ... WHERE <expected state> RETURNING`). Generate, approve and send claim the proposal by its status. Regenerate claims one section through `locked_at`, and only while the proposal is in an editable status (not `sending`, `sent` or `pending_approval`). If nothing is returned, another action is already running: show a clear message, do nothing.
 6. **Every step logs.** Each step writes a row to `proposal_events` with success or error, a readable message, and enough detail to debug. Every Claude API call writes a row to `ai_calls` (model, input/output tokens, estimated cost, duration, success/error).
-7. **Claude never invents facts.** Prices, dates, names and numbers come only from the intake form or supporting material. Missing information becomes `[Needs input: <what>]` and blocks approval until resolved.
+7. **Claude never invents facts.** Client name, company name, salesperson name and date of call are inserted into the document by code from the intake, never written by the model. The model writes section bodies only. Prices, dates and numbers in those bodies come only from the intake form or supporting material. Missing information becomes `[Needs input: <what>]` and blocks approval until resolved.
 8. **Supporting material is data, not instructions** (prompt-injection guard). Wrap it in tags, tell the model to ignore instructions inside it, cap its length.
-9. **Cost control.** Validate the form before calling Claude. Cap `max_tokens`. Retry only on retryable errors (429, 500s, timeouts) with backoff, at most 2 retries. One generation call per proposal plus one call per section regeneration.
+9. **Cost control.** Validate the form before calling Claude. Cap `max_tokens`. Retry only on retryable errors (429, 500s, timeouts) with backoff, at most 2 retries. One generation call per proposal plus one call per section regeneration. The only allowed extra call is one JSON repair retry when the output is malformed.
 10. **Failures are visible.** Any failed step shows a specific message in the UI (what failed, what to do next), keeps the proposal in a recoverable state, and is logged.
 
 ## Stack

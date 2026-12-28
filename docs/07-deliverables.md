@@ -9,12 +9,12 @@ Due Friday 1 January 2027, 11:59 PM. Presentation the same day.
 3. **Testing evidence**: the table from `06-test-plan.md`, every row with a link.
 4. **Loom walkthrough**: see plan below.
 5. **Reflection sheet**: answer each question with a specific example from the fix log.
-6. **One-page documentation** (Google Doc, up to about 1.5 pages): problem and value, how it works (one diagram), stack and model choice with cost per proposal, how human control is enforced, failure handling, testing summary, all links, what I would do next.
+6. **One-page documentation** (Google Doc, one page): problem and value, how it works (one diagram), stack and model choice with cost per proposal, how human control is enforced, failure handling, testing summary, all links, what I would do next.
 
 ## Success criteria (state these in the one-pager, measure them in the app)
 
 - Time: a complete draft in under 60 seconds from clicking Generate; intake to sent in under 15 minutes of salesperson time (versus the current manual process).
-- Accuracy: 100% of prices, dates and names in a sent proposal trace back to the intake or supporting material (fact check shows zero unresolved flags); 0 proposals sent without approval.
+- Accuracy: client name, company name, salesperson name and date of call are inserted by code from the intake, never written by the model; 100% of prices, dates and numbers in the section bodies trace back to the intake or supporting material (fact check shows zero unresolved flags); 0 proposals sent without approval.
 - Reliability: every failure visible in the timeline with a cause; no proposal stuck longer than the watchdog window.
 - Cost: average AI cost per proposal shown from `ai_calls`.
 
