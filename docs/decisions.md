@@ -22,7 +22,21 @@ Mo's rulings on contradictions and open questions found in the project docs. The
 | D14 | Next.js 16 renamed `middleware` to `proxy` | Use `proxy.ts` and follow the installed Next.js 16 docs | 03, 05 |
 | D15 | The settings deny rules covered only the Bash tool | Add matching `PowerShell(...)` deny rules for reading `.env` files | `.claude/settings.json`, `setup/claude-settings.json` |
 
-### Implementation notes (Claude's reading of the decisions, for Mo to check)
+### Implementation notes (accepted by Mo on 28 Dec, see D16)
 
 - D9: where a section body needs a name (e.g. the Introduction mentions the company), the model writes a placeholder such as `{{company_name}}` and code fills it in.
 - D7 and D6: a send that the stuck check times out is treated as `uncertain`, because the email may already have gone.
+
+## 28 Dec 2026: Phase 1 plan review
+
+| # | Question | Decision | Docs updated |
+|---|---|---|---|
+| D16 | Claude's two readings above | Both accepted: names in section bodies are `{{placeholders}}` filled in by code; a send timed out by the stuck check counts as `uncertain` | this file |
+| D17 | How do changes reach the database? | Server-only writes. Signed-in users get read-only grants. Every change goes through a server action that checks the user and role first, then writes with the secret key. The browser can never write | 03, migration |
+| D18 | Which proposals does a salesperson see? | The whole team sees every proposal. Only the owner or an approver can change or send one (checked in server code) | 03, migration |
+| D19 | Name of the role helper | `private.user_role()`, not `current_role()` (`CURRENT_ROLE` is reserved in Postgres and easy to confuse with the built-in) | migration |
+| D20 | Partial runs in the SQL Editor | The migration is wrapped in `begin; ... commit;`, so it is all-or-nothing | migration |
+| D21 | The admin (secret key) client | Never carries a user session: no cookie storage, `persistSession: false`, `autoRefreshToken: false`. It stays a true service-role client, so the RLS bypass and grants work as planned | `lib/supabase/admin.ts` |
+| D22 | Failed sign-ins | Logged as `sign_in_failed` with the email entered and a reason code, never the password. The screen still shows one generic message | login action |
+| D23 | Cron endpoint security (Phase 4) | The cron watchdog route checks Vercel's `CRON_SECRET` in the `Authorization` header and returns 401 otherwise. `CRON_SECRET` is in `.env.example` and the Phase 0 Vercel list (type Secret). No endpoint ships without auth (Week 2 feedback) | 03, 05, `.env.example` |
+| D24 | Schema access for the helper functions | `grant usage on schema private to authenticated` (usage only, no table access in that schema). Tested locally on Postgres 18: the `test_mode_flags` policy works even without it, because a policy links to the function when it is created; but calling `private.is_admin()` by name as a signed-in user fails with "permission denied for schema private" without it. Kept for those direct calls, and checked in `phase1-verify.sql` | migration, verify |

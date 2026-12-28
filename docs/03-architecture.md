@@ -26,6 +26,7 @@ ANTHROPIC_MODEL=
 GMAIL_USER=
 GMAIL_APP_PASSWORD=             # server only
 APP_BASE_URL=                   # e.g. http://localhost:3000 or the Vercel URL
+CRON_SECRET=                    # server only; Phase 4 cron watchdog (D23)
 ```
 
 ## Status machine
@@ -55,18 +56,29 @@ Rules:
 
 ## Data model (Supabase, schema `public`)
 
-All tables: RLS on, explicit GRANTs to `authenticated`, no grants to `anon` except via server code using the secret key for the token page.
+Migration: `supabase/migrations/20261228120000_phase1_foundation.sql` (hand steps in `docs/setup/supabase-setup.md`).
+
+Access model (D17, D18):
+- All tables: RLS on. Every default privilege is revoked, then granted explicitly.
+- `authenticated` (signed-in users): SELECT only, one read policy per table (`using (true)`: the whole team sees everything), except `test_mode_flags`, readable only when `private.is_admin()`. No insert, update or delete grants or policies: the browser can never write.
+- `service_role` (the server's secret key): SELECT, INSERT, UPDATE, DELETE. Used only by server code after checking the user and role.
+- `anon` (signed-out visitors): nothing. The client token page is served by server code.
+- Schema `private` (not exposed to the Data API) holds `private.is_admin()`, `private.user_role()` (D19) and the trigger functions. `authenticated` has USAGE on it and EXECUTE on the two helpers only (D24).
+- Database-level safety rules: no self-approval (`approved_by <> created_by`, A2); `approved`, `sending`, `send_failed` and `sent` require a full approval record; `sent` requires a share token and sent time; one `sent` delivery per approved version; one armed TEST MODE flag per kind.
+- Triggers: a profile is created for every new Auth user (`koya_on_auth_user_created`, default salesperson); `updated_at` and `status_changed_at` are kept by triggers.
 
 - **profiles**: `id` (= auth.users.id), `full_name`, `role` (`salesperson` | `approver`), `is_admin` (bool, default false; true only for the approver demo account), `created_at`
-- **proposals**: `id`, `created_by`, `client_name`, `client_email`, `company_name`, `date_of_call`, `salesperson_name`, `intake` (jsonb, all 11 fields as entered), `status`, `approved_by`, `approved_at`, `approved_fingerprint`, `share_token` (random 32 bytes, base64url, unique, null until sent), `share_revoked` (bool), `pdf_path`, `sent_at`, `last_error`, `created_at`, `updated_at`
+- **proposals**: `id`, `created_by`, `client_name`, `client_email`, `company_name`, `date_of_call`, `salesperson_name`, `intake` (jsonb, all 11 fields as entered), `status`, `status_changed_at` (for the stuck check), `approved_by`, `approved_at`, `approved_fingerprint`, `share_token` (random 32 bytes, base64url, unique, null until sent), `share_revoked` (bool), `pdf_path`, `sent_at`, `last_error`, `created_at`, `updated_at`
 - **proposal_sections**: `id`, `proposal_id`, `key` (`introduction`, `project_scope`, `recommended_approach`, `deliverables`, `timeline`, `pricing`, `next_steps`), `position`, `content` (markdown), `current_version`, `locked_at`, `updated_at`; unique (`proposal_id`, `key`)
 - **section_versions**: `id`, `section_id`, `version`, `content`, `source` (`ai_generate` | `ai_regenerate` | `human_edit` | `restore`), `instruction`, `created_by`, `created_at`
 - **supporting_materials**: `id`, `proposal_id`, `kind` (`text` | `file`), `filename`, `storage_path`, `extracted_text` (capped), `created_by`, `created_at`
 - **proposal_events** (the central log): `id`, `proposal_id`, `actor_id`, `type` (e.g. `created`, `generation_started`, `generation_succeeded`, `generation_failed`, `section_edited`, `section_regenerated`, `submitted`, `changes_requested`, `approved`, `approval_cleared`, `pdf_created`, `pdf_failed`, `email_sent`, `email_failed`, `email_uncertain`, `resend_confirmed_not_sent`, `link_revoked`, `stuck_timeout`, `test_mode_armed`, `test_mode_used`), `status` (`success` | `error` | `info`), `message`, `detail` (jsonb, no secrets), `created_at`
-- **ai_calls**: `id`, `proposal_id`, `section_key` (null for full generation), `model`, `input_tokens`, `output_tokens`, `cost_usd`, `duration_ms`, `attempts`, `status`, `error_code`, `created_at`
+- **ai_calls**: `id`, `proposal_id`, `section_key` (null for full generation), `model`, `input_tokens`, `output_tokens`, `cost_usd`, `duration_ms`, `attempts`, `status`, `error_code`, `output` (raw model output, for "Recover draft", A19), `created_by`, `created_at`
 - **approval_comments**: `id`, `proposal_id`, `author_id`, `body`, `created_at`
 - **fact_check_flags**: `id`, `proposal_id`, `section_id`, `flagged_value`, `reason`, `status` (`open` | `dismissed`), `dismissed_by`, `dismiss_reason`, `dismissed_at`, `created_at`, `updated_at`
-- **deliveries**: `id`, `proposal_id`, `approved_fingerprint`, `status` (`sending` | `sent` | `failed` | `uncertain`), `smtp_message_id`, `error_code`, `attempt`, `created_at`, `updated_at`; partial unique index on (`proposal_id`, `approved_fingerprint`) where `status = 'sent'`, so only one sent email can exist per approved version
+- **deliveries**: `id`, `proposal_id`, `approved_fingerprint`, `status` (`sending` | `sent` | `failed` | `uncertain`), `smtp_message_id`, `error_code`, `attempt`, `initiated_by` (who clicked Send), `created_at`, `updated_at`; partial unique index on (`proposal_id`, `approved_fingerprint`) where `status = 'sent'`, so only one sent email can exist per approved version
+- **watchdog_heartbeats**: `id`, `ran_at`, `source` (`cron` | `manual`), `stuck_found`, `stuck_fixed`, `ok`, `error`, `duration_ms`. Written only by the cron (or a manual "Run now" on the health page), so a missing recent row means the cron did not run (A20)
+- **test_mode_flags**: `id`, `failure_kind` (`ai_generate` | `ai_regenerate` | `smtp` | `pdf` | `db_save`), `armed_by`, `armed_at`, `expires_at` (15 minutes after arming), `consumed_at`, `consumed_by_proposal_id`, `cancelled_at`; one armed flag per kind; used once via a conditional update (A22)
 
 Logging failure rule: if writing an event fails, the action still returns a visible error that includes "logging failed", writes to the server console (visible in Vercel logs) and stores `last_error` on the proposal where possible.
 
