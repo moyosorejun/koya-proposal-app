@@ -76,3 +76,15 @@ If a name is missing or in the wrong slot, `npm run dev` prints its **name** (ne
 ## Later: Vercel
 
 Before the Phase 1 deploy check, add the env vars in Vercel in two batches (see `docs/05-build-phases.md`, Phase 0), then redeploy. `CRON_SECRET` goes in the **Secret** batch, with the same value as in `.env.local`.
+
+## Second migration: client views and link expiry (29 Dec, D26)
+
+Run before Phase 2. Same project (`koya-week2`), same SQL Editor.
+
+1. **Run the migration.** SQL Editor > New query. Paste all of `supabase/migrations/20261229120000_client_views_and_expiry.sql` and click **Run**. You should see "Success. No rows returned".
+
+2. **Verify.** New query. Paste all of `supabase/checks/client-views-expiry-verify.sql` and click **Run**. You should see **18 rows, all OK**. If any row says CHECK THIS, copy that row (no keys) and send it to Claude Code.
+
+What it adds: `expires_at`, `first_viewed_at` and `view_count` on `proposals`, four rules that keep them consistent, and `record_client_view()`, which counts a client view in one database step. Only the server can call it.
+
+If you run the migration twice by mistake, the second run fails with "column already exists" and changes nothing.

@@ -93,7 +93,24 @@ Header: Client · Company   [status chip]   AI draft · 0 flags · 2 gaps       
 Recipient, subject, link preview, PDF name. The uncertain case (E39) adds a required tick box: "I checked the koyaops Sent folder and it was not sent."
 
 ### Client page `/p/[token]`
-The showpiece. Document layout, no app chrome: Koya Talent wordmark, "Proposal for {client}", prepared by, date, then the 6 sections with generous spacing, pricing as a clean table when the input has line items, a Download PDF button, and a short "Questions? Reply to {salesperson}" footer. Must look excellent on a phone. Wrong or revoked token → a plain, polite page that leaks nothing.
+The showpiece. Document layout, no app chrome: Koya Talent wordmark, "Proposal for {client}", prepared by, date, then the 6 numbered sections of the template with generous spacing (see "Document structure" below), pricing as a clean table when the input has line items, a Download PDF button, and a short "Questions? Reply to {salesperson}" footer. Must look excellent on a phone. Wrong or revoked token → a plain, polite page that leaks nothing.
+
+### Document structure (client page and PDF)
+
+The app **stores 7 sections** (as in `03-architecture.md` and the database). The client page and the PDF **render them the way `brief/assets/proposal-template.md` does: 6 numbered sections**, where section 2 holds two of the stored sections as sub-headings:
+
+| Rendered | Stored section key |
+|---|---|
+| 1. Introduction | `introduction` |
+| 2. Proposed Solution | (heading only) |
+| &nbsp;&nbsp;&nbsp;Project Scope (sub-heading) | `project_scope` |
+| &nbsp;&nbsp;&nbsp;Recommended Approach (sub-heading) | `recommended_approach` |
+| 3. Deliverables | `deliverables` |
+| 4. Timeline | `timeline` |
+| 5. Pricing | `pricing` |
+| 6. Next Steps | `next_steps` |
+
+The editor keeps 7 separate section cards, because each one is edited, regenerated and versioned on its own. The section list in the editor shows Project Scope and Recommended Approach grouped under "Proposed Solution".
 
 ### Health `/admin/health` (admin only)
 Cards: Database, Claude key present, SMTP reachable, last watchdog run, TEST MODE switches with the 15-minute expiry visible.

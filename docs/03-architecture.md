@@ -68,7 +68,7 @@ Access model (D17, D18):
 - Triggers: a profile is created for every new Auth user (`koya_on_auth_user_created`, default salesperson); `updated_at` and `status_changed_at` are kept by triggers.
 
 - **profiles**: `id` (= auth.users.id), `full_name`, `role` (`salesperson` | `approver`), `is_admin` (bool, default false; true only for the approver demo account), `created_at`
-- **proposals**: `id`, `created_by`, `client_name`, `client_email`, `company_name`, `date_of_call`, `salesperson_name`, `intake` (jsonb, all 11 fields as entered), `status`, `status_changed_at` (for the stuck check), `approved_by`, `approved_at`, `approved_fingerprint`, `share_token` (random 32 bytes, base64url, unique, null until sent), `share_revoked` (bool), `pdf_path`, `sent_at`, `last_error`, `created_at`, `updated_at`
+- **proposals**: `id`, `created_by`, `client_name`, `client_email`, `company_name`, `date_of_call`, `salesperson_name`, `intake` (jsonb, all 11 fields as entered), `status`, `status_changed_at` (for the stuck check), `approved_by`, `approved_at`, `approved_fingerprint`, `share_token` (random 32 bytes, base64url, unique, null until sent), `share_revoked` (bool), `pdf_path`, `sent_at`, `expires_at` (null until the proposal is sent; the send step sets it to 30 days after sending, A25), `first_viewed_at` and `view_count` (client views, A23; `view_count` is only ever increased in the database with `view_count = view_count + 1` through `record_client_view()`, never read-then-write), `last_error`, `created_at`, `updated_at`. Added by the second migration (D25, D26)
 - **proposal_sections**: `id`, `proposal_id`, `key` (`introduction`, `project_scope`, `recommended_approach`, `deliverables`, `timeline`, `pricing`, `next_steps`), `position`, `content` (markdown), `current_version`, `locked_at`, `updated_at`; unique (`proposal_id`, `key`)
 - **section_versions**: `id`, `section_id`, `version`, `content`, `source` (`ai_generate` | `ai_regenerate` | `human_edit` | `restore`), `instruction`, `created_by`, `created_at`
 - **supporting_materials**: `id`, `proposal_id`, `kind` (`text` | `file`), `filename`, `storage_path`, `extracted_text` (capped), `created_by`, `created_at`
@@ -101,7 +101,7 @@ Pages:
 - `/proposals/new` intake form + supporting material
 - `/proposals/[id]` editor: sections, versions, fact-check, gaps, timeline, actions by role
 - `/proposals/[id]/preview` the final document view
-- `/p/[token]` public client view (read-only, sent proposals only) with Download PDF
+- `/p/[token]` public client view (read-only, sent proposals only) with Download PDF. It and the PDF show the template's 6 numbered sections; "2. Proposed Solution" holds the stored `project_scope` and `recommended_approach` sections as sub-headings (see `08-ui-ux.md`, Document structure)
 - `/admin/health` health check and TEST MODE toggles (admin only: approver with `is_admin`)
 
 Server actions or route handlers (all authenticated except the token page):
