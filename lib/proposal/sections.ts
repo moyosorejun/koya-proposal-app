@@ -1,0 +1,56 @@
+// The 7 stored sections (03, database) and how they render as the template's
+// 6 numbered sections (08 "Document structure", D26).
+
+export const SECTION_KEYS = [
+  "introduction",
+  "project_scope",
+  "recommended_approach",
+  "deliverables",
+  "timeline",
+  "pricing",
+  "next_steps",
+] as const;
+export type SectionKey = (typeof SECTION_KEYS)[number];
+
+export const SECTION_LABELS: Record<SectionKey, string> = {
+  introduction: "Introduction",
+  project_scope: "Project Scope",
+  recommended_approach: "Recommended Approach",
+  deliverables: "Deliverables",
+  timeline: "Timeline",
+  pricing: "Pricing",
+  next_steps: "Next Steps",
+};
+
+export function isSectionKey(v: unknown): v is SectionKey {
+  return typeof v === "string" && (SECTION_KEYS as readonly string[]).includes(v);
+}
+
+/** Position 1 to 7, as stored in proposal_sections.position. */
+export const sectionPosition = (key: SectionKey) => SECTION_KEYS.indexOf(key) + 1;
+
+/** The client page and PDF layout: 6 numbered headings; number 2 holds two stored sections. */
+export type RenderedSection = { number: number; title: string; parts: { key: SectionKey; subheading: string | null }[] };
+
+export const DOCUMENT_LAYOUT: RenderedSection[] = [
+  { number: 1, title: "Introduction", parts: [{ key: "introduction", subheading: null }] },
+  {
+    number: 2,
+    title: "Proposed Solution",
+    parts: [
+      { key: "project_scope", subheading: "Project Scope" },
+      { key: "recommended_approach", subheading: "Recommended Approach" },
+    ],
+  },
+  { number: 3, title: "Deliverables", parts: [{ key: "deliverables", subheading: null }] },
+  { number: 4, title: "Timeline", parts: [{ key: "timeline", subheading: null }] },
+  { number: 5, title: "Pricing", parts: [{ key: "pricing", subheading: null }] },
+  { number: 6, title: "Next Steps", parts: [{ key: "next_steps", subheading: null }] },
+];
+
+/** `[Needs input: ...]` markers (R3, A5). */
+export const NEEDS_INPUT = /\[Needs input:\s*([^\]]*)\]/g;
+
+export function findNeedsInput(text: string): string[] {
+  return [...text.matchAll(NEEDS_INPUT)].map((m) => m[1].trim());
+}
