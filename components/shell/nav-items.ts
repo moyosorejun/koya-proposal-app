@@ -4,7 +4,7 @@ import type { NavItem } from "./nav-links";
 // Each later phase switches its link on here.
 const NAV: Array<NavItem & { ready: boolean; adminOnly?: boolean }> = [
   { href: "/proposals", label: "Proposals", ready: true },
-  { href: "/proposals/new", label: "New proposal", ready: false }, // Phase 2
+  { href: "/proposals/new", label: "New proposal", ready: true }, // Phase 2
   { href: "/admin/health", label: "Health", ready: false, adminOnly: true }, // Phase 4
 ];
 

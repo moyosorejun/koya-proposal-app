@@ -101,7 +101,7 @@ describe("Field", () => {
 describe("EmptyState and JourneyRail", () => {
   it("EmptyState renders its title, text and action", () => {
     const out = html(
-      <EmptyState title="No proposals yet" action={<a href="/proposals/new">New proposal</a>}>
+      <EmptyState title="No proposals yet" action={<button type="button">New proposal</button>}>
         Proposals appear here.
       </EmptyState>,
     );

@@ -8,11 +8,20 @@ export type NavItem = { href: string; label: string };
 
 /** Top-bar navigation. The current page gets the tint pill (08). */
 export function NavLinks({ items }: { items: NavItem[] }) {
-  const pathname = usePathname();
+  return <NavList items={items} pathname={usePathname()} />;
+}
+
+/** The same links without reading the URL, for the shell's loading fallback: on dynamic routes
+ *  the path is only known at request time, so the fallback cannot use usePathname(). */
+export function NavLinksStatic({ items }: { items: NavItem[] }) {
+  return <NavList items={items} pathname={null} />;
+}
+
+function NavList({ items, pathname }: { items: NavItem[]; pathname: string | null }) {
 
   // The most specific matching link is the active one ("/proposals/new" beats "/proposals").
   const active = items
-    .filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
+    .filter((item) => pathname !== null && (pathname === item.href || pathname.startsWith(`${item.href}/`)))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   return (

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { navItemsFor } from "@/components/shell/nav-items";
-import { NavLinks } from "@/components/shell/nav-links";
+import { NavLinks, NavLinksStatic } from "@/components/shell/nav-links";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -36,7 +36,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 function ShellFallback() {
   return (
     <>
-      <NavLinks items={navItemsFor(null)} />
+      <NavLinksStatic items={navItemsFor(null)} />
       <div className="ml-auto flex items-center gap-3" role="status" aria-label="Loading your account">
         <Skeleton className="hidden h-4 w-28 sm:block" />
         <Skeleton className="h-6 w-20 rounded-full" />

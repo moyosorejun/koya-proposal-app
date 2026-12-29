@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { Alert } from "@/components/ui/alert";
+import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { JourneyRail } from "@/components/ui/journey-rail";
 import { RefreshButton } from "@/components/ui/refresh-button";
@@ -15,9 +17,12 @@ export const metadata: Metadata = { title: "Proposals | Koya Proposals" };
 export default function ProposalsPage() {
   return (
     <main className="flex flex-col gap-6">
-      <div>
-        <h1 className="font-display text-3xl font-semibold text-ink">Proposals</h1>
-        <p className="mt-1 text-soft">Every proposal your team is drafting, approving or has sent.</p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl font-semibold text-ink">Proposals</h1>
+          <p className="mt-1 text-soft">Every proposal your team is drafting, approving or has sent.</p>
+        </div>
+        <ButtonLink href="/proposals/new">New proposal</ButtonLink>
       </div>
       <Suspense fallback={<SkeletonRows rows={4} label="Loading proposals" />}>
         <ProposalList />
@@ -47,7 +52,7 @@ async function ProposalList() {
 
   if (data.length === 0) {
     return (
-      <EmptyState title="No proposals yet">
+      <EmptyState title="No proposals yet" action={<ButtonLink href="/proposals/new">New proposal</ButtonLink>}>
         This is where your team&apos;s proposals appear, from first draft to sent, with their status at a glance.
       </EmptyState>
     );
@@ -56,9 +61,11 @@ async function ProposalList() {
   return (
     <ul className="divide-y divide-line rounded-panel border border-line bg-surface shadow-lift">
       {data.map((p) => (
-        <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+        <li key={p.id} className="relative flex flex-wrap items-center justify-between gap-3 px-5 py-4 hover:bg-page">
           <div>
-            <p className="font-semibold text-ink">{p.company_name}</p>
+            <Link href={`/proposals/${p.id}`} className="font-semibold text-ink after:absolute after:inset-0 hover:underline">
+              {p.company_name}
+            </Link>
             <p className="text-sm text-faint">{p.client_name}</p>
           </div>
           {isProposalStatus(p.status) && (
