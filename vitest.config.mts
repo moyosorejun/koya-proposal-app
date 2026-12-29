@@ -14,10 +14,11 @@ export default defineConfig({
     exclude: ["node_modules/**", ".next/**"],
   },
   resolve: {
-    alias: {
-      "@/": path.join(root, "/"),
+    alias: [
+      // Same "@/..." shortcut as tsconfig.json. Forward slashes, so it works on Windows too.
+      { find: /^@\//, replacement: `${root.replaceAll("\\", "/")}/` },
       // "server-only" throws when imported outside Next's server build. In tests it is a no-op.
-      "server-only": path.join(root, "test", "server-only-stub.ts"),
-    },
+      { find: /^server-only$/, replacement: path.join(root, "test", "server-only-stub.ts") },
+    ],
   },
 });
