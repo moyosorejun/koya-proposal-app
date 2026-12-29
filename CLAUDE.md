@@ -10,13 +10,16 @@ A small web app for Koya Talent's sales team. A salesperson enters discovery-cal
 
 Source of truth, in this order:
 1. `docs/brief/PRD.md` and `docs/brief/assets/*` (the client brief, never edit these)
-2. `docs/decisions.md` (Mo's rulings where the docs disagreed; these win over items 3 to 8)
+2. `docs/decisions.md` (Mo's rulings where the docs disagreed; these win over items 3 to 11)
 3. `docs/01-requirements.md` (every requirement with an ID: R = from the PRD, A = critical additions)
 4. `docs/02-quality-bar.md` (instructor feedback from Weeks 1 and 2, turned into engineering rules)
 5. `docs/03-architecture.md` (stack, data model, statuses, routes)
 6. `docs/04-edge-cases.md` (use cases and error workflows the build must handle)
 7. `docs/05-build-phases.md` (the order we build in, with "done when" checks)
 8. `docs/06-test-plan.md` and `docs/07-deliverables.md`
+9. `docs/08-ui-ux.md` (the look, the screens, and the states every screen must have)
+10. `docs/09-market-research.md` (what existing proposal tools do, and the features we borrow: A23 to A27, E44 to E48)
+11. `docs/10-edge-case-coverage.md` (which edge cases are built and tested, per phase, with summary counts)
 
 If two documents disagree, stop and ask Mo. Do not guess.
 
@@ -64,4 +67,6 @@ Supabase note: new tables are NOT exposed to the Data API automatically in this 
 - Lint, typecheck and build pass.
 - The feature works through the UI, including at least one failure case from `docs/04-edge-cases.md`.
 - Events and AI calls are logged.
+- Every screen touched matches `docs/08-ui-ux.md` with loading, empty, error and disabled states.
+- Every edge case assigned to the phase is Tested in `docs/10-edge-case-coverage.md`, with the summary counts updated.
 - Mo got a plain-English summary and a list of what to click.

@@ -79,3 +79,13 @@ Each row needs a handled behaviour in the app and should be tested. IDs are used
 |---|---|---|
 | E42 | Admin arms a TEST MODE failure (e.g. force SMTP failure) | "TEST MODE" label clearly visible; only the next action fails; arming and use are both logged; the action after that behaves normally |
 | E43 | Regenerate a section while the proposal is `pending_approval`, `sending` or `sent` | Refused with a message; section unchanged |
+
+## From market research (29 Dec)
+
+| ID | Situation | Expected behaviour |
+|---|---|---|
+| E44 | Client opens the link several times, or a signed-in teammate opens it | Only the first client view sets "viewed" (`first_viewed_at`, `client_viewed` event); later views add to `view_count`; team views are ignored |
+| E45 | Client opens an expired link | "This proposal link has expired" page with the salesperson's name to contact; no content shown; event logged |
+| E46 | Notification email fails (e.g. SMTP down) when a proposal is submitted | Submission still succeeds; `notification_failed` event logged and shown in the activity list |
+| E47 | Client accepts twice, or accepts after the link was revoked (stretch, only if A26 is built) | First acceptance kept; second shows "already accepted"; revoked link cannot accept |
+| E48 | Client page opened on a phone | Layout readable at 375px, PDF download works |

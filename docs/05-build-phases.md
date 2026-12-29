@@ -115,6 +115,41 @@ When Vercel runs the cron job, it automatically sends this value in the `Authori
 - build passes
 - Vercel env vars added (see Phase 0)
 - deployed to Vercel, and login works in a private window
+- edge cases Tested in `10-edge-case-coverage.md`: **E26, E34 (helper), E37**
+
+&nbsp;
+
+---
+
+## Phase 1b. UI foundation (Tue)
+
+**Prompt:** `Start Phase 1b from docs/05-build-phases.md. Plan first.`
+
+Builds the look from `08-ui-ux.md` once, so every later phase uses it instead of restyling on Thursday.
+
+### What gets built
+
+- **Tokens and fonts:** the colours, radius and spacing from 08 as Tailwind v4 `@theme` tokens in `app/globals.css`; Bricolage Grotesque (headings, big numbers) and Geist (everything else) via `next/font/google`
+
+- **App shell:** top bar with "Koya Proposals", nav (Proposals, New proposal, Health for admins), user name + role chip, Sign out; space for the TEST MODE banner
+
+- **Components:**
+  - `Button` (primary, secondary, danger; disabled state shows its reason)
+  - `StatusChip` (one look for every status, as in 08)
+  - `Card`
+  - `Field` (label, input, field-level error, character count)
+  - `Dialog`
+  - `Toast` (success messages using the button's verb)
+  - `EmptyState` (what goes here + the next action)
+
+- **Restyle:** the login page and the empty `/proposals` dashboard
+
+### Done when
+
+- the login page and empty dashboard match 08, with loading, empty, error and disabled states
+- keyboard focus visible, labels on every input, works at 375px and 1280px
+- screenshots of both screens at 1280px and 375px, compared against 08
+- edge cases: none assigned (UI only)
 
 &nbsp;
 
@@ -138,12 +173,15 @@ When Vercel runs the cron job, it automatically sends this value in the `Authori
 
 - **Dashboard** list with status (R8)
 
+- **Client view logging (A23, page part):** first client view logs `client_viewed` and sets `first_viewed_at`; later views add to `view_count`; signed-in team views ignored. Needs the second small migration (D25)
+
 ### Done when
 
 - one complete proposal goes from intake to a real email in Mo's inbox
 - the client link opens in a private window
 - every step appears in the timeline
 - deployed
+- edge cases Tested in `10-edge-case-coverage.md`: **E1, E2, E5, E6, E7, E12, E14, E16, E22, E23, E24, E27, E30, E32, E44 (log), E48**
 
 &nbsp;
 
@@ -165,9 +203,11 @@ When Vercel runs the cron job, it automatically sends this value in the `Authori
 
 - **Approval cleared on edit** (A8), fingerprint check on send
 
+- **Link expiry (A25):** client links expire 30 days after sending; the expired page shows no content and names the salesperson to contact; logged. Uses `expires_at` from the second migration (D25)
+
 ### Done when
 
-E3, E8, E9, E15, E16 to E21, E25, E31 and E43 behave as in `04-edge-cases.md`.
+Edge cases Tested in `10-edge-case-coverage.md`: **E3, E4, E8, E9, E10, E15, E17, E18, E19, E20, E21, E25, E31, E33, E43, E45**
 
 &nbsp;
 
@@ -205,13 +245,21 @@ E3, E8, E9, E15, E16 to E21, E25, E31 and E43 behave as in `04-edge-cases.md`.
   - affect only the next action
   - logged as events
 
+- **Client view chip (A23, chip part):** "Viewed 2h ago" next to the Sent chip
+
+- **Internal notifications (A24):** emails to the approver on submit, and to the owner on approved, changes requested and first client view. A failed notification is logged (`notification_failed`) and never blocks the main action
+
 - **Unit tests** for status transitions, fact check, fingerprint, lock behaviour
 
-- **Stretch, only if time allows:** "Duplicate as new version" for sent proposals
+- **Stretch, only if time allows:**
+  - "Duplicate as new version" for sent proposals
+  - client "Accept proposal" (A26)
+  - reuse a past proposal as supporting material (A27)
 
 ### Done when
 
-Every row in `04-edge-cases.md` has been tried and the result recorded in `06-test-plan.md`.
+- every row in `04-edge-cases.md` has been tried and the result recorded in `06-test-plan.md`
+- edge cases Tested in `10-edge-case-coverage.md`: **E11, E13, E28, E29, E34 (UI), E35, E36, E38, E39, E40, E41, E42, E44 (chip), E46** (E47 only if A26 is built)
 
 &nbsp;
 
@@ -240,7 +288,7 @@ Every row in `04-edge-cases.md` has been tried and the result recorded in `06-te
 | Day | Plan |
 |---|---|
 | Mon 28 Dec | Finish Phase 0, context folder, Phase 1 start. Week 2 retro 6 PM |
-| Tue 29 Dec | Phase 1 finish, Phase 2 |
+| Tue 29 Dec | Phase 1 finish, Phase 1b, Phase 2 |
 | Wed 30 Dec | Phase 3. Office hours 6:30 to 7:30 PM (bring questions) |
 | Thu 31 Dec | Phase 4, test evidence. Office hours 6 to 7 PM |
 | Fri 1 Jan | Phase 5: Loom, one-pager, reflection, submit by 11:59 PM, presentation |
