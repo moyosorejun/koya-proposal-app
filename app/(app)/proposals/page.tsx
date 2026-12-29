@@ -1,15 +1,25 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { Alert } from "@/components/ui/alert";
+import { EmptyState } from "@/components/ui/empty-state";
+import { JourneyRail } from "@/components/ui/journey-rail";
+import { RefreshButton } from "@/components/ui/refresh-button";
+import { SkeletonRows } from "@/components/ui/skeleton";
+import { StatusChip } from "@/components/ui/status-chip";
 import { requireUser } from "@/lib/auth";
+import { isProposalStatus } from "@/lib/status";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Proposals | Koya Proposals" };
 
 export default function ProposalsPage() {
   return (
-    <main>
-      <h1 className="text-2xl font-semibold">Proposals</h1>
-      <Suspense fallback={<p className="mt-6 text-sm text-zinc-500">Loading proposals...</p>}>
+    <main className="flex flex-col gap-6">
+      <div>
+        <h1 className="font-display text-3xl font-semibold text-ink">Proposals</h1>
+        <p className="mt-1 text-soft">Every proposal your team is drafting, approving or has sent.</p>
+      </div>
+      <Suspense fallback={<SkeletonRows rows={4} label="Loading proposals" />}>
         <ProposalList />
       </Suspense>
     </main>
@@ -23,32 +33,40 @@ async function ProposalList() {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("proposals")
-    .select("id, company_name, status, created_at")
+    .select("id, company_name, client_name, status, created_at")
     .order("created_at", { ascending: false })
     .limit(50);
 
   if (error) {
     return (
-      <p role="alert" className="mt-6 rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
-        Could not load proposals. Refresh the page to try again.
-      </p>
+      <Alert title="Could not load proposals." action={<RefreshButton />}>
+        Check your connection, then try again. If it keeps failing, an admin can check the database on the Health page.
+      </Alert>
     );
   }
 
   if (data.length === 0) {
     return (
-      <div className="mt-6 rounded-xl border border-dashed border-zinc-300 bg-white px-6 py-12 text-center text-zinc-600">
-        No proposals yet. New proposals will appear here.
-      </div>
+      <EmptyState title="No proposals yet">
+        This is where your team&apos;s proposals appear, from first draft to sent, with their status at a glance.
+      </EmptyState>
     );
   }
 
   return (
-    <ul className="mt-6 divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white">
+    <ul className="divide-y divide-line rounded-panel border border-line bg-surface shadow-lift">
       {data.map((p) => (
-        <li key={p.id} className="flex justify-between px-4 py-3 text-sm">
-          <span className="font-medium">{p.company_name}</span>
-          <span className="text-zinc-600">{p.status}</span>
+        <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+          <div>
+            <p className="font-semibold text-ink">{p.company_name}</p>
+            <p className="text-sm text-faint">{p.client_name}</p>
+          </div>
+          {isProposalStatus(p.status) && (
+            <div className="flex items-center gap-4">
+              <JourneyRail status={p.status} />
+              <StatusChip status={p.status} />
+            </div>
+          )}
         </li>
       ))}
     </ul>

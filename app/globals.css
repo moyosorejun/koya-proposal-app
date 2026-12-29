@@ -1,20 +1,93 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* "Ocean" design tokens from docs/08-ui-ux.md. The same values live in lib/ui/tokens.ts,
+   where a unit test checks every text/background pair for WCAG AA contrast.
+   Change both together. */
+@theme {
+  --color-ink: #0e1a3d;
+  --color-soft: #4a5578;
+  --color-faint: #616a88;
+  --color-page: #f6f7fb;
+  --color-surface: #ffffff;
+  --color-line: #e4e7f0;
+  --color-field: #828aa6; /* D28: input outlines reach 3:1 */
+  --color-primary: #2648e8;
+  --color-primary-ink: #1b37c2;
+  --color-tint: #edf1ff;
+  --color-sun: #ffb547;
+  --color-sun-tint: #fff4de;
+  --color-sun-ink: #7a4e00;
+  --color-mint: #e3f6ee;
+  --color-mint-ink: #11734f;
+  --color-bad: #fdecec;
+  --color-bad-ink: #b3242b;
+  --color-draft: #eef0f4;
+
+  /* Variant pairs (stat cards, avatars, section numbers), cycling blue, sun, mint, lilac. */
+  --color-v-blue: #e6edff;
+  --color-v-blue-ink: #1b37c2;
+  --color-v-sun: #fff1d6;
+  --color-v-sun-ink: #7a4e00;
+  --color-v-mint: #ddf5ee;
+  --color-v-mint-ink: #0b6b4f;
+  --color-v-lilac: #eeeaff;
+  --color-v-lilac-ink: #4b3cc4;
+
+  --font-sans: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-funnel), var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-control: 10px; /* buttons, inputs, avatars, section numbers */
+  --radius-stat: 14px; /* stat cards */
+  --radius-panel: 16px; /* panels and cards */
+
+  --shadow-lift: 0 1px 2px rgb(14 26 61 / 0.04), 0 4px 16px rgb(14 26 61 / 0.05);
+  --shadow-button: 0 1px 2px rgb(38 72 232 / 0.25);
+  --shadow-dialog: 0 12px 40px rgb(14 26 61 / 0.18);
+
+  --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
+  @keyframes pulse-dot {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.35;
+    }
+  }
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+html {
+  background: var(--color-page);
+  color: var(--color-ink);
 }
-
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* Numbers line up in columns (08: tabular figures). */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Keyboard focus is always visible (08 quality floor). */
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+dialog::backdrop {
+  background: rgb(14 26 61 / 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

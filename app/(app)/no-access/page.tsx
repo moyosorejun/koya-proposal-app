@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
+import { ButtonLink } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { MESSAGES } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "No access | Koya Proposals" };
@@ -9,14 +10,16 @@ type SearchParams = Promise<{ reason?: string | string[] }>;
 
 export default function NoAccessPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <main className="mx-auto max-w-md rounded-xl border border-zinc-200 bg-white p-8 text-center">
-      <h1 className="text-xl font-semibold">You do not have access to this page</h1>
-      <Suspense fallback={null}>
-        <Reason searchParams={searchParams} />
-      </Suspense>
-      <Link href="/proposals" className="mt-6 inline-block text-sm underline">
-        Back to proposals
-      </Link>
+    <main className="mx-auto w-full max-w-md">
+      <Card className="text-center">
+        <h1 className="font-display text-xl font-semibold text-ink">You do not have access to this page</h1>
+        <Suspense fallback={null}>
+          <Reason searchParams={searchParams} />
+        </Suspense>
+        <ButtonLink href="/proposals" variant="secondary" className="mt-6">
+          Back to proposals
+        </ButtonLink>
+      </Card>
     </main>
   );
 }
@@ -24,5 +27,5 @@ export default function NoAccessPage({ searchParams }: { searchParams: SearchPar
 async function Reason({ searchParams }: { searchParams: SearchParams }) {
   const { reason } = await searchParams;
   const text = reason === "setup" ? MESSAGES.noProfile : "Your role does not include this page.";
-  return <p className="mt-2 text-sm text-zinc-600">{text}</p>;
+  return <p className="mt-2 text-soft">{text}</p>;
 }
