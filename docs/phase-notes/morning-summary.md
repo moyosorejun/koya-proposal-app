@@ -13,7 +13,7 @@ Written by Claude Code at the end of the overnight run (handoff-tonight.md). Pla
 
 **Gates on the last commit:** lint clean, typecheck clean, 212 unit tests pass, production build passes, `check:secrets` OK, no em dashes.
 
-**Commits since the last push (7, none pushed):**
+**Commits since the last push (none pushed; the morning-summary commits come last):**
 
 | Commit | What |
 |---|---|
@@ -62,7 +62,7 @@ Written by Claude Code at the end of the overnight run (handoff-tonight.md). Pla
 
 ## 2. What to do first
 
-1. **Push.** In VS Code's terminal, run `git push`. That sends the 7 commits above. Vercel then deploys automatically.
+1. **Push.** In VS Code's terminal, run `git push`. That sends every commit above. Vercel then deploys automatically.
 2. **Check Vercel has the server variables.**
    - Vercel dashboard → koya-proposal-app → Settings → Environment Variables.
    - Make sure these names exist for Production: `ANTHROPIC_API_KEY`, `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `APP_BASE_URL` (set to `https://koya-proposal-app-ebon.vercel.app`), plus the Supabase ones you already had.
