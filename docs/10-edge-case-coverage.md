@@ -11,12 +11,12 @@ How many edge cases are we truly solving? This table is the honest answer. It is
 | | Count |
 |---|---|
 | Edge cases defined | 48 (E1 to E43 in `04-edge-cases.md`, E44 to E48 in `09-market-research.md`) |
-| Built | 1 (E37, waiting for Mo's private-window login) |
-| Tested | 2 (E26; E34 helper part, the UI part is Phase 4) |
+| Built | 0 |
+| Tested | 3 (E26, E37; E34 helper part, the UI part is Phase 4) |
 | With evidence | 0 |
 | Stretch (only if time allows) | 1 (E47) |
 
-As of 29 Dec: Phase 1 code is done and deployed. E37 is Tested once Mo signs in on the Vercel link in a private window.
+As of 29 Dec: Phase 1 is done. All three of its rows are Tested. Second migration run in Supabase and verified (18 of 18 OK).
 
 ## The table
 
@@ -58,7 +58,7 @@ As of 29 Dec: Phase 1 code is done and deployed. E37 is Tested once Mo signs in 
 | E34 | Event logging fails | 1 (helper) / 4 (UI) | Unit + Manual | Helper Tested: `lib/events.test.ts` (retries, then returns logged false, console error, `last_error` set, never throws), 29 Dec. UI part: Phase 4 | |
 | E35 | Supabase unreachable | 4 | Manual (health page) | Not started | |
 | E36 | Session expires mid-edit | 4 | Manual | Not started | |
-| E37 | App link in a private window | 1 | Manual + Evidence | Built: deployed, signed-out pages checked with curl on 29 Dec. Waiting for Mo to sign in as both demo users in a private window | |
+| E37 | App link in a private window | 1 | Manual + Evidence | Tested: Mo signed in on the Vercel link in a private window, 29 Dec; signed-out pages checked with curl the same day | Screenshot to add in Phase 5 |
 | E38 | Duplicate client warning | 4 | Manual | Not started | |
 | E39 | SMTP drops after sending started, "uncertain" | 4 | Unit + Manual (TEST MODE) | Not started | |
 | E40 | AI ok but save fails, Recover draft | 4 | Unit + Manual (TEST MODE) | Not started | |
