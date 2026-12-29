@@ -12,7 +12,14 @@
       "Bash(git diff *)",
       "Bash(git log *)",
       "Bash(git add *)",
-      "Bash(git commit *)"
+      "Bash(git commit *)",
+      "Bash(node *)",
+      "Bash(npx next *)",
+      "Bash(npx eslint *)",
+      "Bash(npx playwright *)",
+      "Bash(ls *)",
+      "Bash(mkdir -p *)",
+      "Bash(git branch *)"
     ],
     "ask": [
       "Bash(git push *)",
