@@ -11,12 +11,12 @@ How many edge cases are we truly solving? This table is the honest answer. It is
 | | Count |
 |---|---|
 | Edge cases defined | 48 (E1 to E43 in `04-edge-cases.md`, E44 to E48 in `09-market-research.md`) |
-| Built | 0 |
-| Tested | 0 |
+| Built | 1 (E37, waiting for Mo's private-window login) |
+| Tested | 2 (E26; E34 helper part, the UI part is Phase 4) |
 | With evidence | 0 |
 | Stretch (only if time allows) | 1 (E47) |
 
-As of 29 Dec: Phase 1 is in progress, so nothing is counted yet.
+As of 29 Dec: Phase 1 code is done and deployed. E37 is Tested once Mo signs in on the Vercel link in a private window.
 
 ## The table
 
@@ -47,7 +47,7 @@ As of 29 Dec: Phase 1 is in progress, so nothing is counted yet.
 | E23 | Self-approval refused | 2 | Unit + Manual | Not started | |
 | E24 | Request changes needs a comment | 2 | Manual | Not started | |
 | E25 | Submit with gaps or flags refused | 3 | Manual | Not started | |
-| E26 | Unauthenticated request refused | 1 | Manual (curl) + Unit | Not started | |
+| E26 | Unauthenticated request refused | 1 | Manual (curl) + Unit | Tested: `lib/auth.test.ts` (401/403 for no session, no profile, wrong role, non-admin; proxy public paths) and curl on the deployed site (`/proposals` without cookies redirects to `/login`), 29 Dec | |
 | E27 | Approved and sent end to end | 2 | Manual + Evidence (PRD test 6) | Not started | |
 | E28 | PDF creation fails | 4 | Manual (TEST MODE) | Not started | |
 | E29 | SMTP fails before sending | 4 | Manual (TEST MODE) + Evidence (PRD test 7) | Not started | |
@@ -55,10 +55,10 @@ As of 29 Dec: Phase 1 is in progress, so nothing is counted yet.
 | E31 | Content changed after approval, send refused | 3 | Unit | Not started | |
 | E32 | Wrong share token | 2 | Manual | Not started | |
 | E33 | Revoked share link | 3 | Manual | Not started | |
-| E34 | Event logging fails | 1 (helper) / 4 (UI) | Unit + Manual | Not started | |
+| E34 | Event logging fails | 1 (helper) / 4 (UI) | Unit + Manual | Helper Tested: `lib/events.test.ts` (retries, then returns logged false, console error, `last_error` set, never throws), 29 Dec. UI part: Phase 4 | |
 | E35 | Supabase unreachable | 4 | Manual (health page) | Not started | |
 | E36 | Session expires mid-edit | 4 | Manual | Not started | |
-| E37 | App link in a private window | 1 | Manual + Evidence | Not started | |
+| E37 | App link in a private window | 1 | Manual + Evidence | Built: deployed, signed-out pages checked with curl on 29 Dec. Waiting for Mo to sign in as both demo users in a private window | |
 | E38 | Duplicate client warning | 4 | Manual | Not started | |
 | E39 | SMTP drops after sending started, "uncertain" | 4 | Unit + Manual (TEST MODE) | Not started | |
 | E40 | AI ok but save fails, Recover draft | 4 | Unit + Manual (TEST MODE) | Not started | |
