@@ -161,7 +161,7 @@ Builds the look from `08-ui-ux.md` once, so every later phase uses it instead of
 
 ### What gets built
 
-- `/proposals/new` intake form (R1, A3) with zod validation
+- `/proposals/new` intake form (R1, A3) with zod validation (switch on the "New proposal" nav link in `components/shell/nav-items.ts`, D27)
 
 - **Generate (R2):** Claude call, JSON output, sections saved, `ai_calls` logged, status machine with locks (A9)
 
@@ -221,7 +221,7 @@ Edge cases Tested in `10-edge-case-coverage.md`: **E3, E4, E8, E9, E10, E15, E17
 
 - **Retries:** retry paths and failed states for generation, PDF, email (A10), Retry buttons
 
-- **Logging-failure path** (E34), **health page** (A15), **usage panel** (A11)
+- **Logging-failure path** (E34), **health page** (A15), **usage panel** (A11) (switch on the "Health" nav link in `components/shell/nav-items.ts`, D27)
 
 - **Polish:** timeline UI (A14), clear error copy everywhere, loading states, mobile check
 

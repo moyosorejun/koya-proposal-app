@@ -4,56 +4,80 @@ The interface is graded as much as the logic: the app link is opened by the grad
 
 **Rule:** functionality is never "done" with an unstyled screen. From Phase 1b on, every screen a phase touches is built in this design, with its loading, empty, error and disabled states.
 
-## Direction
+## Direction: "Ocean", friendly and polished (approved by Mo, 29 Dec)
 
-An internal sales tool for Koya Talent that feels calm, fast and trustworthy, plus one client-facing page that feels like a premium document.
+The approved mockup is the Design canvas "Koya Proposals look and feel" (dashboard + client page, Ocean colourway). Build to match it. It was shaped by looking at how proposal tools are marketed (Prospero, PandaDoc, Qwilr): light, trustworthy, approachable, with colour used to sort information, not to decorate.
 
-- **Same family as my Week 2 dashboard** (same company, same ops team): the palette and fonts below come from it, so the two projects look like one product line.
-- **Numbers and status first, text second** (instructor feedback on Week 2): cards and chips up top, a one-line summary, detail one click away.
-- **Every AI output is labelled and checked** (a Week 2 strength): "AI draft" badge, fact-check count, gaps count, never presented as final until a human approves.
-- **Every disabled button says why** ("Send is locked until an approver signs off", "Fix 2 gaps to submit"). No dead buttons, no silent failures.
+Signature elements (these make it ours):
+1. **Soft colour-coded number cards.** Each stat card has its own light shade (blue, sun, mint, lilac) with matching dark text and a white icon tile. Numbers first, in Funnel Display.
+2. **The journey rail.** Four small segments per proposal (Draft, In review, Awaiting approval, Sent): done = primary blue, not reached = line grey, a failed step = bad red. Shown in each dashboard row and, larger with labels, in the editor header.
+3. **The approval seal.** A circular "APPROVED · Koya Talent · date" stamp, slightly rotated, solid ring plus a dashed outer ring, in primary blue. Shown only on approved and sent proposals (editor header, client page cover); gone the moment approval is cleared.
+4. **Brand-blue action card.** The approver's "Waiting on you" card is solid primary blue with white text and a dashed sun-yellow ring in the corner.
+5. **Lowercase wordmark** `koya.proposals` with the dot in primary blue; the client page shows "Koya Talent".
+6. **Client page cover:** pale blue band, large client name, two thin concentric circles at the top right, numbered sections in rounded colour-coded squares, primary-blue contact footer.
+
+Rules:
+- **Numbers and status first, text second** (Week 2 feedback): number cards, a one-line summary, detail one click away.
+- **Every AI output is labelled and checked:** "AI draft" badge, fact-check count, gaps count.
+- **Every disabled button says why.** No dead buttons, no silent failures.
+- Sentence case everywhere (no ALL-CAPS buttons; the seal is the one exception). No gradients, no glass effects, no emoji. Light shadows only on primary buttons, cards that lift (1px border + very soft shadow) and dialogs.
+- Geometric accents (circles, dashed rings) only on the client cover, login, empty states and the "Waiting on you" card.
 
 ## Tokens (Tailwind v4 `@theme` in `app/globals.css`)
 
 | Token | Value | Use |
 |---|---|---|
-| page | `#FAFAFA` | App background |
-| surface | `#FFFFFF` | Cards, panels |
-| ink | `#1C1C1C` | Main text |
-| soft | `#474747` | Secondary text |
-| faint | `#6E6E6E` | Labels, timestamps |
-| rule | `rgba(0,0,0,.11)` | Borders, dividers |
-| wash | `#F1F1EF` | Subtle fills, table header |
-| accent | `#E0457B` | Primary actions, focus ring, the one highlight per screen |
-| blue / blue-ink | `#D3E6F7` / `#1E5B91` | Info, "approved", "sent" |
-| yellow / yellow-ink | `#FBEFB8` / `#7A5A00` | Needs attention: gaps, pending approval |
-| pink / pink-ink | `#F9D9E5` / `#A42F62` | Changes requested |
-| bad / bad-bg | `#C1203F` / `#FCE8EC` | Failed, errors, TEST MODE banner |
+| ink | `#0E1A3D` | Headings, main text |
+| soft | `#4A5578` | Secondary text |
+| faint | `#616A88` | Labels, timestamps, placeholders |
+| page | `#F6F7FB` | App background, table header row |
+| surface | `#FFFFFF` | Cards, panels, inputs |
+| line | `#E4E7F0` | Borders, dividers, unreached rail steps |
+| primary | `#2648E8` | Primary buttons (white text 6.6:1), links, rail done steps, seal, brand card |
+| primary-ink | `#1B37C2` | Primary-coloured text on tints, active nav text |
+| tint | `#EDF1FF` | Active nav pill, neutral-info chips, client cover band |
+| sun / sun-tint / sun-ink | `#FFB547` / `#FFF4DE` / `#7A4E00` | Needs attention: gaps, awaiting approval; decorative ring |
+| mint / mint-ink | `#E3F6EE` / `#11734F` | Sent, success |
+| bad / bad-ink | `#FDECEC` / `#B3242B` | Failed, errors, TEST MODE banner |
 
-Fonts via `next/font/google`: **Bricolage Grotesque** (600/700) for headings and big numbers, **Geist** (400/500/600) for everything else. Numbers use tabular figures.
+**Variant shades** (for colour-coding stat cards, avatars and section numbers, always used in these pairs, cycling in this order):
 
-Shape: radius 10px on cards, 8px on inputs and buttons, 999px on chips. Shadows only on dialogs and the sticky action bar. Spacing on a 4px grid. Body 15px, line height 1.55. Max reading width 68ch on the client page.
+| Pair | Background | Text and icon |
+|---|---|---|
+| blue | `#E6EDFF` | `#1B37C2` |
+| sun | `#FFF1D6` | `#7A4E00` |
+| mint | `#DDF5EE` | `#0B6B4F` |
+| lilac | `#EEEAFF` | `#4B3CC4` |
 
-## Status chips (one look everywhere)
+**Input outline (D28):** inputs use `field` `#828AA6` (3.4:1 on white), because `line` is too faint for an input outline (WCAG asks 3:1); `line` stays for dividers and card borders.
+
+Every text/background pair must pass WCAG AA (4.5:1 body text, 3:1 large text and UI outlines); a unit test checks all pairs in these two tables and the chip tones.
+
+Fonts via `next/font/google`: **Funnel Display** (600, 800) for headings, big numbers, the wordmark and the seal; **Hanken Grotesk** (400, 500, 600) for UI and body text. No Inter, Geist, Poppins or Bricolage. Numbers use tabular figures.
+
+Shape: radius 14px on stat cards, 16px on panels, 10px on buttons and inputs, 999px on chips, 10px on avatars and section-number squares. Spacing on a 4px grid. Body 15px (client page 17px), line height 1.5 (client page 1.65). Content max width 1280px in the app, 760px on the client page.
+
+## Status chips (one look everywhere: dot + label, 13px, 600 weight)
 
 | Status | Chip |
 |---|---|
-| draft | wash / soft |
-| generating | blue, with a slow pulse dot and elapsed seconds |
-| generation_failed | bad |
-| in_review | wash / ink |
-| pending_approval | yellow |
-| changes requested (in_review with an open comment) | pink |
-| approved | blue |
-| sending | blue, pulse dot |
-| sent | blue-ink filled |
-| send_failed | bad; "uncertain" deliveries add "may have been sent" |
-| viewed by client (see 09) | small eye icon + "Viewed 2h ago" next to the sent chip |
+| draft | `#EEF0F4` / soft |
+| generating | tint / primary-ink, pulsing dot, elapsed seconds |
+| generation_failed | bad / bad-ink |
+| in_review | tint / primary-ink ("In review") |
+| pending_approval | sun-tint / sun-ink ("Awaiting approval") |
+| changes requested (in_review with an open comment) | lilac pair ("Changes requested") |
+| approved | ink fill / white text, plus the seal in the header |
+| sending | tint / primary-ink, pulsing dot |
+| sent | mint / mint-ink, with "Viewed 2h ago" under it once the client opens it (A23) |
+| send_failed | bad / bad-ink; "uncertain" deliveries add "May have been sent" |
+
+Under each chip in lists: one short line of context in faint text ("2 gaps to fill", "SMTP timeout, retry ready").
 
 ## Screens
 
 ### Shell (signed in)
-Top bar: "Koya Proposals", nav (Proposals, New proposal, Health for admins), user name + role chip, Sign out. TEST MODE armed → full-width red banner under the top bar on every page.
+Top bar: the `koya.proposals` wordmark, nav (Proposals, New proposal, Health for admins), user name + role chip, Sign out. TEST MODE armed → full-width red banner under the top bar on every page.
 
 ### Dashboard `/proposals`
 ```

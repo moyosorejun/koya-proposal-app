@@ -16,7 +16,7 @@ How many edge cases are we truly solving? This table is the honest answer. It is
 | With evidence | 0 |
 | Stretch (only if time allows) | 1 (E47) |
 
-As of 29 Dec: Phase 1 is done. All three of its rows are Tested. Second migration run in Supabase and verified (18 of 18 OK).
+As of 29 Dec: Phase 1 is done. All three of its rows are Tested. Second migration run in Supabase and verified (18 of 18 OK). Phase 1b (UI foundation) closes no rows; counts unchanged.
 
 ## The table
 
@@ -76,6 +76,7 @@ As of 29 Dec: Phase 1 is done. All three of its rows are Tested. Second migratio
 | Phase | Rows it must close |
 |---|---|
 | 1 | E26, E34 (helper), E37 |
+| 1b | none (UI only) |
 | 2 | E1, E2, E5, E6, E7, E12, E14, E16, E22, E23, E24, E27, E30, E32, E44 (log), E48 |
 | 3 | E3, E4, E8, E9, E10, E15, E17, E18, E19, E20, E21, E25, E31, E33, E43, E45 |
 | 4 | E11, E13, E28, E29, E34 (UI), E35, E36, E38, E39, E40, E41, E42, E44 (chip), E46, (E47 stretch) |
