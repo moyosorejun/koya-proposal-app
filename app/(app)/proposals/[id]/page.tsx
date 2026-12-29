@@ -79,12 +79,13 @@ async function Editor({ params }: { params: Params }) {
   if (!p || !isProposalStatus(p.status)) notFound();
   const status: ProposalStatus = p.status;
 
-  const [sectionsRes, eventsRes, commentsRes, deliveriesRes, profilesRes] = await Promise.all([
+  const [sectionsRes, eventsRes, commentsRes, deliveriesRes, profilesRes, genRes] = await Promise.all([
     db.from("proposal_sections").select("id, key, content, current_version, position").eq("proposal_id", id).order("position"),
     db.from("proposal_events").select("id, type, status, message, created_at, actor_id").eq("proposal_id", id).order("created_at", { ascending: false }).limit(60),
     db.from("approval_comments").select("id, body, created_at, author_id").eq("proposal_id", id).order("created_at", { ascending: false }),
     db.from("deliveries").select("status, created_at").eq("proposal_id", id).order("created_at", { ascending: false }).limit(1),
     db.from("profiles").select("id, full_name"),
+    db.from("proposal_events").select("detail").eq("proposal_id", id).eq("type", "generation_succeeded").order("created_at", { ascending: false }).limit(1),
   ]);
 
   const sections = sectionsRes.data ?? [];
@@ -118,6 +119,12 @@ async function Editor({ params }: { params: Params }) {
     source: latestSource.get(s.id) ?? null,
     gapCount: findNeedsInput(s.content).length,
   }));
+
+  // Claude's own notes from the last generation (warnings and questions, some with no marker in the text).
+  const genDetail = (genRes.data?.[0]?.detail ?? {}) as { notes?: unknown; gaps?: unknown };
+  const rawNotes = Array.isArray(genDetail.notes) ? genDetail.notes : Array.isArray(genDetail.gaps) ? genDetail.gaps : [];
+  const notes = rawNotes.filter((n): n is string => typeof n === "string").slice(0, 20);
+  const showNotes = notes.length > 0 && status !== "sent" && status !== "sending";
 
   const showSeal = (status === "approved" || status === "sent" || status === "sending") && p.approved_at;
 
@@ -222,6 +229,17 @@ async function Editor({ params }: { params: Params }) {
               </div>
             )}
           </Card>
+
+          {showNotes && (
+            <Card title="Notes from Claude">
+              <p className="mb-3 text-[13px] text-faint">Things to check before you submit. They are not part of the proposal.</p>
+              <ul className="flex list-disc flex-col gap-2 pl-5 text-sm text-soft">
+                {notes.map((n, i) => (
+                  <li key={i}>{n}</li>
+                ))}
+              </ul>
+            </Card>
+          )}
 
           <Card title="Activity">
             {(eventsRes.data ?? []).length === 0 ? (

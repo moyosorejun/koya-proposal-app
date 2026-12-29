@@ -55,3 +55,20 @@ Mo's rulings on contradictions and open questions found in the project docs. The
 | D27 | Nav links for pages that do not exist yet, and how to check the components | A nav link appears only once its page exists (08: no dead buttons): Proposals now, New proposal from Phase 2, Health from Phase 4, switched on in `components/shell/nav-items.ts`. An admin-only `/ui-kit` page shows every component in every state, for checking against 08 and for screenshots. The generating chip's ticking seconds are added with generation in Phase 2 | `phase-notes/phase-1b-plan.md` |
 | D28 | Input outlines: 08's `line` colour (`#E4E7F0`) is 1.24:1 on white, below WCAG's 3:1 for an input's outline | Inputs use one extra token, `field` = `#828AA6` (3.4:1 on white, 3.2:1 on page). `line` stays for dividers and card borders. Checked by `lib/ui/contrast.test.ts` | 08 tokens (note), `app/globals.css`, `lib/ui/tokens.ts` |
 | D29 | Which look? | The "Ocean" direction in the rewritten `08-ui-ux.md` (approved by Mo on 29 Dec) replaces every earlier palette and font choice: Funnel Display + Hanken Grotesk, primary `#2648E8`, the variant pairs, journey rail, approval seal and `koya.proposals` wordmark. A unit test checks every token pair for WCAG AA, and that `globals.css` matches `lib/ui/tokens.ts` | 08 (by Mo), `app/globals.css`, `lib/ui/tokens.ts` |
+
+## 29 Dec 2026 (night): Phase 2, built overnight per `handoff-tonight.md` (Mo to review)
+
+Full reasoning for D30 to D37 is in `phase-notes/phase-2-plan.md`.
+
+| # | Question | Decision | Docs updated |
+|---|---|---|---|
+| D30 | Which model, and how do we get valid JSON? | `claude-sonnet-5-6` by default ($2 in / $10 out per million tokens, checked on the live pricing page on 29 Dec); `ANTHROPIC_MODEL` overrides it. Effort `medium`. JSON via the API's structured output, checked again with zod, one repair call at most | `phase-2-plan.md` |
+| D31 | Background job or inside the request? | Inside the request: one server action claims, calls Claude, saves. Page `maxDuration` 300 s. First real run took 13 s | `phase-2-plan.md` |
+| D32 | Store the PDF? | No. Built on demand from the stored sections (email attachment and Download). A sent proposal never changes, so both copies match. `pdf_path` stays empty | `phase-2-plan.md` |
+| D33 | Who can create a proposal? | Any signed-in user with a profile; the creator owns it. Nobody approves their own | `phase-2-plan.md` |
+| D34 | Editing after submit or approval | Moves the proposal back to `in_review` and clears the approval (logged). Built now because the approval fingerprint needs it | `phase-2-plan.md` |
+| D35 | Submit with gaps | Refused while any `[Needs input: ...]` marker remains. The full gap screen stays in Phase 3 | `phase-2-plan.md` |
+| D36 | Names in the document | The model writes `{{client_name}}` etc.; code fills them from the intake. Title, "Prepared by", date and signature are code only | `phase-2-plan.md` |
+| D37 | Date of call | Between 1 Jan 2000 and today (plus one day for time zones). Future dates are blocked | `phase-2-plan.md` |
+| D38 | Claude's `gaps` list counted 7 while only 4 markers were in the text (found in the first real run) | "Gaps" always means `[Needs input]` markers in the text, the count that blocks submit. Claude's own list is shown separately as "Notes from Claude" in the editor sidebar (they included a real warning: a 9-week plan cannot finish by 1 March unless it starts by 28 Dec) | `lib/proposal/service.ts`, editor page |
+| D39 | A wrong client link returns HTTP 200, not 404 | Accepted. With Cache Components the page shell streams before the token is checked, so the status is already sent. The visitor sees the polite "We could not find this proposal" page, which says nothing about any proposal, and the page is `noindex`. The PDF route does return 404 | none |

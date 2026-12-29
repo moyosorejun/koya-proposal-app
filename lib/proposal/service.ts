@@ -281,14 +281,17 @@ export async function generateDraft(db: Db, user: CurrentUser, proposalId: strin
     return fail("The draft was saved but the status could not be updated. Reload the page.", "status_update_failed", {});
   }
 
-  const gaps = result.output.gaps;
+  // "Gaps" always means [Needs input] markers in the text, the same count that blocks submit (D35).
+  // The model's own list is kept as notes for the salesperson: it can hold warnings with no marker.
+  const notes = result.output.gaps;
+  const markers = SECTION_KEYS.reduce((n, key) => n + findNeedsInput(result.output.sections[key]).length, 0);
   await log.event({
     type: "generation_succeeded",
     status: "success",
-    message: `Draft generated: 7 sections, ${gaps.length} ${gaps.length === 1 ? "gap" : "gaps"} to fill. Estimated cost $${spend.toFixed(4)}.`,
-    detail: { gaps, used_supporting_material: result.output.used_supporting_material, repaired: result.repaired, cost_usd: spend, model: ai.model },
+    message: `Draft generated: 7 sections, ${markers} ${markers === 1 ? "gap" : "gaps"} to fill, ${notes.length} ${notes.length === 1 ? "note" : "notes"} from Claude. Estimated cost $${spend.toFixed(4)}.`,
+    detail: { notes, used_supporting_material: result.output.used_supporting_material, repaired: result.repaired, cost_usd: spend, model: ai.model },
   });
-  return log.result({ ok: true, message: gaps.length ? `Draft generated. ${gaps.length} ${gaps.length === 1 ? "gap needs" : "gaps need"} your input.` : "Draft generated." });
+  return log.result({ ok: true, message: markers ? `Draft generated. ${markers} ${markers === 1 ? "gap needs" : "gaps need"} your input.` : "Draft generated." });
 }
 
 // ---------------------------------------------------------------- edit
