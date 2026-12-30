@@ -9,11 +9,11 @@ Status: **plan, waiting for Mo's approval.** The look is fixed by `docs/design/k
   - the proposal shown as a centred document on a soft paper tint, with contents in a top-bar menu;
   - one action area per screen;
   - roles beside every name.
-- **Colours** (Ocean, Mo's original scheme): the values already in `lib/ui/tokens.ts` and already contrast-tested.
-  - Primary blue `#2648E8`.
-  - Soft blue, sun, mint and lilac cards and tiles.
-  - Status as a soft pill with a dot.
-- **Progress dashes** (from Mo's Ocean screenshot): 4 steps per proposal (drafted, ready, approved, sent). The last dash turns red on a failure.
+- **Colours** (Koya Studio teal, the D45 scheme; Mo chose it over Ocean on 30 Dec after seeing both): these replace the Ocean values in `lib/ui/tokens.ts`, and the contrast tests are updated to match.
+  - Primary deep teal `#0D4651`, on a warm canvas `#F6F5F1` with paper `#FDFCF7`.
+  - Soft teal, amber, green and blue figure cards; matching soft client tiles.
+  - Status as a soft pill with a dot (amber waiting, red changes or failure, green approved, teal sent).
+- **Progress dashes** (from Mo's Ocean screenshot, now in teal): 4 steps per proposal (drafted, ready, approved, sent). The last dash turns red on a failure.
 - **Type:**
   - Newsreader (serif) for page titles and the proposal document;
   - Hanken Grotesk for the tool.
