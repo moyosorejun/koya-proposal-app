@@ -1,5 +1,5 @@
 -- =====================================================================
--- Demo accounts: set names and roles (D2: two accounts only)
+-- Test accounts: realistic names, role shown as a badge (D2: two accounts only; D41: no "Demo" in names)
 -- Run AFTER creating both users in Authentication > Users (with
 -- "Auto Confirm User" ticked). Changes profile rows only, never passwords.
 -- Safe to run more than once.
@@ -10,7 +10,7 @@ declare
   changed integer;
 begin
   update public.profiles p
-     set full_name = 'Demo Salesperson', role = 'salesperson', is_admin = false
+     set full_name = 'Jordan Ellis', role = 'salesperson', is_admin = false
     from auth.users u
    where u.id = p.id and lower(u.email) = 'koyaops+sales@gmail.com';
   get diagnostics changed = row_count;
@@ -19,7 +19,7 @@ begin
   end if;
 
   update public.profiles p
-     set full_name = 'Demo Approver', role = 'approver', is_admin = true
+     set full_name = 'Ada Okoye', role = 'approver', is_admin = true
     from auth.users u
    where u.id = p.id and lower(u.email) = 'koyaops+approver@gmail.com';
   get diagnostics changed = row_count;

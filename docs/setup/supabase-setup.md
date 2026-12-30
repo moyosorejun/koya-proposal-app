@@ -54,8 +54,8 @@ If you see an error instead, nothing was applied: the whole file is one transact
 ## 5. Set the roles
 
 Run `supabase/seed/demo-roles.sql`. It shows two rows:
-- **Demo Salesperson:** `salesperson`, `is_admin` false.
-- **Demo Approver:** `approver`, `is_admin` true.
+- **Jordan Ellis (salesperson test account):** `salesperson`, `is_admin` false.
+- **Ada Okoye (approver test account):** `approver`, `is_admin` true.
 
 If it says a user was not found, do step 4 first.
 

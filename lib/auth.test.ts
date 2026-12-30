@@ -28,7 +28,7 @@ vi.mock("next/navigation", () => ({
 const { authorizeAction, requireUser, requireAdmin, MESSAGES } = await import("./auth");
 const { isPublicPath } = await import("./supabase/proxy");
 
-const salesperson: Profile = { full_name: "Demo Salesperson", role: "salesperson", is_admin: false };
+const salesperson: Profile = { full_name: "Jordan Ellis", role: "salesperson", is_admin: false };
 
 beforeEach(() => {
   fake.claims = null;
@@ -63,7 +63,7 @@ describe("authorizeAction (server actions and routes)", () => {
     fake.profile = salesperson;
     expect(await authorizeAction({ roles: ["salesperson", "approver"] })).toEqual({
       ok: true,
-      user: { id: "u1", email: "sales@koya.test", fullName: "Demo Salesperson", role: "salesperson", isAdmin: false },
+      user: { id: "u1", email: "sales@koya.test", fullName: "Jordan Ellis", role: "salesperson", isAdmin: false },
     });
   });
 
