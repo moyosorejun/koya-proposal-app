@@ -6,12 +6,15 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FigureCard } from "@/components/ui/figure-card";
+import { PenLineIcon, SendIcon, StampIcon, ZapIcon } from "@/components/ui/icons";
+import { ClientTile, Person } from "@/components/ui/person";
+import { WaitingStrip } from "@/components/ui/waiting-strip";
 import { JourneyRail } from "@/components/ui/journey-rail";
 import { Skeleton, SkeletonRows } from "@/components/ui/skeleton";
 import { StatusChip } from "@/components/ui/status-chip";
 import { requireAdmin } from "@/lib/auth";
 import { PROPOSAL_STATUSES } from "@/lib/status";
-import { VARIANT_ORDER } from "@/lib/ui/tokens";
 import { InteractiveDemo } from "./interactive-demo";
 
 export const metadata: Metadata = { title: "UI kit | Koya Proposals" };
@@ -25,20 +28,13 @@ export default function UiKitPage() {
   );
 }
 
-const VARIANT_CLASSES = {
-  blue: "bg-v-blue text-v-blue-ink",
-  sun: "bg-v-sun text-v-sun-ink",
-  mint: "bg-v-mint text-v-mint-ink",
-  lilac: "bg-v-lilac text-v-lilac-ink",
-} as const;
-
 async function UiKit() {
   await requireAdmin();
 
   return (
-    <main className="flex flex-col gap-8">
+    <main className="mx-auto flex w-full max-w-[1120px] flex-col gap-8 px-5 pt-7 pb-20 sm:px-10 sm:pt-9">
       <div>
-        <h1 className="font-display text-3xl font-semibold text-ink">UI kit</h1>
+        <h1 className="font-serif text-[30px] leading-tight text-ink">UI kit</h1>
         <p className="mt-1 text-soft">Every component from 08-ui-ux.md, in every state. Admin only.</p>
       </div>
 
@@ -86,15 +82,27 @@ async function UiKit() {
         </div>
       </Card>
 
-      <Card title="Variant shades and the approval seal">
-        <div className="flex flex-wrap items-center gap-4">
-          {VARIANT_ORDER.map((name, i) => (
-            <div key={name} className={`flex w-40 flex-col gap-1 rounded-stat p-4 ${VARIANT_CLASSES[name]}`}>
-              <span className="text-sm font-semibold">Stat {name}</span>
-              <span className="tabular font-display text-3xl font-extrabold">{i + 2}</span>
-            </div>
-          ))}
+      <Card title="Figures, waiting strip and people">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <FigureCard tone="teal" icon={<PenLineIcon />} label="Open drafts" value={4} detail="2 with gaps to fill" />
+          <FigureCard tone="amber" icon={<StampIcon />} label="Awaiting approval" value={2} detail="Oldest waiting 3 hours" />
+          <FigureCard tone="green" icon={<SendIcon />} label="Sent, last 7 days" value={5} detail="3 opened by the client" />
+          <FigureCard tone="blue" icon={<ZapIcon />} label="Intake to sent" value={null} detail="Shows after the first send" />
+        </div>
+        <div className="mt-5">
+          <WaitingStrip icon={<StampIcon />} title="Northwind Logistics is waiting for your approval" detail="Submitted by Jordan Ellis 2 hours ago" actionLabel="Review" href="/ui-kit" more="and 1 more waiting" />
+        </div>
+        <div className="mt-5 flex flex-wrap items-center gap-6">
+          <span className="flex items-center gap-3"><ClientTile company="Northwind Logistics" /><span className="text-sm font-medium text-ink">Northwind Logistics</span></span>
+          <Person name="Jordan Ellis" roleLabel="Salesperson" role="salesperson" />
+          <Person name="Ada Okafor" roleLabel="Approver" role="approver" />
+        </div>
+      </Card>
+
+      <Card title="Approval seal">
+        <div className="flex flex-wrap items-center gap-8">
           <ApprovalSeal date="29 Dec 2026" />
+          <ApprovalSeal date="30 Dec 2026" by="Ada Okafor" stamp />
         </div>
       </Card>
 

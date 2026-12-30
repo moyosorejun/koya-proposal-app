@@ -7,9 +7,9 @@ import { Card } from "@/components/ui/card";
 // 08: say what happened and what to do next. Never "Something went wrong".
 export default function AppError({ reset }: { error: Error; reset: () => void }) {
   return (
-    <main className="mx-auto w-full max-w-md">
+    <main className="mx-auto w-full max-w-md px-5 pt-16 pb-20">
       <Card className="text-center">
-        <h1 className="font-display text-xl font-semibold text-ink">This page could not load its data</h1>
+        <h1 className="font-serif text-[22px] leading-snug text-ink">This page could not load its data</h1>
         <p className="mt-2 text-soft">
           Nothing was changed. Try again. If it keeps failing, an admin can check the database on the Health page.
         </p>

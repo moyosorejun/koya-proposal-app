@@ -10,9 +10,9 @@ type SearchParams = Promise<{ reason?: string | string[] }>;
 
 export default function NoAccessPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <main className="mx-auto w-full max-w-md">
+    <main className="mx-auto w-full max-w-md px-5 pt-16 pb-20">
       <Card className="text-center">
-        <h1 className="font-display text-xl font-semibold text-ink">You do not have access to this page</h1>
+        <h1 className="font-serif text-[22px] leading-snug text-ink">You do not have access to this page</h1>
         <Suspense fallback={null}>
           <Reason searchParams={searchParams} />
         </Suspense>
