@@ -1,13 +1,44 @@
-import type { NavItem } from "./nav-links";
-
 // D27: a nav link appears only once its page exists (08: no dead buttons).
 // Each later phase switches its link on here.
+export type NavIcon = "proposals" | "approvals" | "terms" | "health";
+export type NavItem = {
+  href: string;
+  label: string;
+  icon: NavIcon;
+  /** Small count after the label (Approvals waiting on this approver). */
+  count?: number;
+  /** Workspace links sit under a small heading. */
+  group?: "main" | "workspace";
+};
+
 const NAV: Array<NavItem & { ready: boolean; adminOnly?: boolean }> = [
-  { href: "/proposals", label: "Proposals", ready: true },
-  { href: "/proposals/new", label: "New proposal", ready: true }, // Phase 2
-  { href: "/admin/health", label: "Health", ready: false, adminOnly: true }, // Phase 4
+  { href: "/proposals", label: "Proposals", icon: "proposals", ready: true, group: "main" },
+  // Approvals is the dashboard filtered to "Awaiting approval": a real link, not a second page to maintain.
+  { href: "/proposals?tab=awaiting", label: "Approvals", icon: "approvals", ready: true, group: "main" },
+  { href: "/terms", label: "Standard terms", icon: "terms", ready: false, group: "workspace" }, // Phase 3 (D42)
+  { href: "/admin/health", label: "Health", icon: "health", ready: false, adminOnly: true, group: "workspace" }, // Phase 4
 ];
 
-export function navItemsFor(user: { isAdmin: boolean } | null): NavItem[] {
-  return NAV.filter((item) => item.ready && (!item.adminOnly || user?.isAdmin)).map(({ href, label }) => ({ href, label }));
+export function navItemsFor(user: { isAdmin: boolean } | null, counts: { approvals?: number } = {}): NavItem[] {
+  return NAV.filter((item) => item.ready && (!item.adminOnly || user?.isAdmin)).map(({ href, label, icon, group }) => ({
+    href,
+    label,
+    icon,
+    group,
+    count: href.includes("tab=awaiting") && counts.approvals ? counts.approvals : undefined,
+  }));
+}
+
+/**
+ * Which link is the current page. "/proposals?tab=awaiting" is Approvals; any other
+ * proposals page (the list, a proposal, a new one) is Proposals.
+ */
+export function activeHref(items: NavItem[], pathname: string | null, tab: string | null): string | null {
+  if (pathname === null) return null;
+  if (pathname === "/proposals" && tab === "awaiting" && items.some((i) => i.href === "/proposals?tab=awaiting")) return "/proposals?tab=awaiting";
+  const match = items
+    .map((i) => i.href.split("?")[0])
+    .filter((href) => pathname === href || pathname.startsWith(`${href}/`))
+    .sort((a, b) => b.length - a.length)[0];
+  return match ?? null;
 }

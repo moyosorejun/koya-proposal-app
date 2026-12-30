@@ -1,47 +1,69 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { ActivityIcon, BookIcon, LayoutListIcon, StampIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
+import { activeHref, type NavIcon, type NavItem } from "./nav-items";
 
-export type NavItem = { href: string; label: string };
+export type { NavItem };
 
-/** Top-bar navigation. The current page gets the tint pill (08). */
-export function NavLinks({ items }: { items: NavItem[] }) {
-  return <NavList items={items} pathname={usePathname()} />;
+const ICONS: Record<NavIcon, React.ReactNode> = {
+  proposals: <LayoutListIcon />,
+  approvals: <StampIcon />,
+  terms: <BookIcon />,
+  health: <ActivityIcon />,
+};
+
+/** Sidebar navigation. The current page gets the soft teal highlight. */
+export function NavLinks({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => void }) {
+  const pathname = usePathname();
+  const tab = useSearchParams().get("tab");
+  return <NavList items={items} active={activeHref(items, pathname, tab)} onNavigate={onNavigate} />;
 }
 
 /** The same links without reading the URL, for the shell's loading fallback: on dynamic routes
  *  the path is only known at request time, so the fallback cannot use usePathname(). */
 export function NavLinksStatic({ items }: { items: NavItem[] }) {
-  return <NavList items={items} pathname={null} />;
+  return <NavList items={items} active={null} />;
 }
 
-function NavList({ items, pathname }: { items: NavItem[]; pathname: string | null }) {
-
-  // The most specific matching link is the active one ("/proposals/new" beats "/proposals").
-  const active = items
-    .filter((item) => pathname !== null && (pathname === item.href || pathname.startsWith(`${item.href}/`)))
-    .sort((a, b) => b.href.length - a.href.length)[0]?.href;
-
+function NavList({ items, active, onNavigate }: { items: NavItem[]; active: string | null; onNavigate?: () => void }) {
+  const main = items.filter((i) => i.group !== "workspace");
+  const workspace = items.filter((i) => i.group === "workspace");
+  const link = (item: NavItem) => {
+    const isActive = item.href === active || item.href.split("?")[0] === active;
+    return (
+      <li key={item.href}>
+        <Link
+          href={item.href}
+          onClick={onNavigate}
+          aria-current={isActive ? "page" : undefined}
+          className={cn(
+            "flex items-center gap-2.5 rounded-[6px] px-2.5 py-[7px] text-[14.5px] transition-colors",
+            isActive ? "bg-tint font-semibold text-primary" : "font-medium text-soft hover:bg-hover hover:text-ink",
+          )}
+        >
+          {ICONS[item.icon]}
+          {item.label}
+          {item.count ? (
+            <span className="tabular ml-auto text-[12px] font-bold text-sun-ink" aria-label={`${item.count} waiting`}>
+              {item.count}
+            </span>
+          ) : null}
+        </Link>
+      </li>
+    );
+  };
   return (
-    <nav aria-label="Main" className="order-last -mx-1 flex w-full gap-1 overflow-x-auto md:order-none md:mx-0 md:w-auto">
-      {items.map((item) => {
-        const isActive = item.href === active;
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-current={isActive ? "page" : undefined}
-            className={cn(
-              "rounded-full px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors",
-              isActive ? "bg-tint text-primary-ink" : "text-soft hover:bg-page hover:text-ink",
-            )}
-          >
-            {item.label}
-          </Link>
-        );
-      })}
+    <nav aria-label="Main" className="flex flex-col">
+      <ul className="flex flex-col gap-0.5">{main.map(link)}</ul>
+      {workspace.length > 0 && (
+        <>
+          <p className="px-2.5 pt-[18px] pb-1.5 text-[11.5px] font-semibold text-faint">Workspace</p>
+          <ul className="flex flex-col gap-0.5">{workspace.map(link)}</ul>
+        </>
+      )}
     </nav>
   );
 }
