@@ -13,7 +13,7 @@
    serif for the document, sans for the tool, hairlines instead of shadows. */
 :root{
   --ink:#16222B; --soft:#4F5D67; --faint:#5F6B74; --hair:#E7E9EB; --hair-2:#D9DDE0;
-  --canvas:#FAFAF8; --white:#FFFFFF; --hover:#F4F5F3;
+  --canvas:#F6F5F1;--paper:#FDFCF7; --white:#FFFFFF; --hover:#F4F5F3;
   --teal:#0D4651; --teal-hover:#0A3841; --teal-tint:#E9F1F2;
   --amber:#B7791F; --red:#B4412F; --green:#2F7D5B; --slate:#8A96A0; --blue:#3B6FB6;
   --mark:#FFF1C7;
@@ -29,7 +29,7 @@ svg.lucide{width:16px;height:16px;stroke-width:1.75}
 
 .switch{position:fixed;z-index:50;bottom:16px;right:16px;display:flex;gap:2px;padding:3px;background:var(--white);border:1px solid var(--hair-2);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.08);font-size:12.5px}
 .switch button{padding:6px 12px;border-radius:6px;color:var(--soft);font-weight:600}
-.switch button.on{background:var(--ink);color:#fff}
+.switch button{border:1px solid var(--hair-2)}
 .view{display:none}.view.on{display:block}
 
 .btn{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:7px;font-weight:600;font-size:14px;white-space:nowrap;transition:background .15s,border-color .15s}
@@ -138,7 +138,7 @@ td.r,th.r{text-align:right}
 .outline a .num{font-size:12px;color:var(--faint);width:12px}
 .outline a.sub{padding-left:28px;font-size:13px}
 .outline a .chg{margin-left:auto;width:6px;height:6px;border-radius:50%;background:var(--amber);align-self:center}
-.doc{background:var(--white);border:1px solid var(--hair);border-radius:4px;box-shadow:0 1px 2px rgba(22,34,43,.04),0 18px 40px -28px rgba(22,34,43,.3)}
+.doc{background:var(--paper);border:1px solid var(--hair);border-radius:4px;box-shadow:0 1px 2px rgba(22,34,43,.04),0 18px 40px -28px rgba(22,34,43,.3)}
 .doc-cover{padding:56px 64px 40px;border-bottom:1px solid var(--hair)}
 .doc-cover .by{font-size:11px;font-weight:700;letter-spacing:.16em;color:var(--teal)}
 .doc-cover .pre{margin-top:40px;color:var(--faint);font-size:13px}
@@ -207,10 +207,9 @@ mark{background:var(--mark);color:inherit;padding:0 2px;border-radius:2px}
 </head>
 <body>
 
-<div class="switch" role="tablist" aria-label="Mockup screens">
-  <button data-v="dash" class="on">Dashboard</button>
-  <button data-v="editor">Editor (approver)</button>
-  <button data-v="login">Login</button>
+<div class="switch" aria-label="Mockup controls, not part of the design">
+  <span style="padding:6px 8px;color:var(--faint);font-weight:600">Mockup only</span>
+  <button data-go="login">See login screen</button>
 </div>
 
 <template id="brand"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="currentColor" opacity=".12"/><path d="M8 6v12M8 12.5 15 6M10.5 10.3 16 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></template>
@@ -222,8 +221,8 @@ mark{background:var(--mark);color:inherit;padding:0 2px;border-radius:2px}
       <div class="mark" style="color:var(--teal)"><span data-brand></span><span style="color:var(--ink)">Koya Proposals</span></div>
       <button class="btn btn-primary new"><i data-lucide="plus"></i> New proposal</button>
       <nav class="nav">
-        <a class="on" href="#"><i data-lucide="layout-list"></i> Proposals</a>
-        <a href="#"><i data-lucide="stamp"></i> Approvals <span class="n tabular">2</span></a>
+        <a class="on" href="#" data-go="dash"><i data-lucide="layout-list"></i> Proposals</a>
+        <a href="#" data-go="editor"><i data-lucide="stamp"></i> Approvals <span class="n tabular">2</span></a>
         <div class="label">Workspace</div>
         <a href="#"><i data-lucide="book-open-text"></i> Standard terms</a>
         <a href="#"><i data-lucide="activity"></i> Health</a>
@@ -253,7 +252,7 @@ mark{background:var(--mark);color:inherit;padding:0 2px;border-radius:2px}
       <table class="fade" style="animation-delay:.15s">
         <thead><tr><th>Client</th><th>Status</th><th>Owner</th><th class="r">Updated</th></tr></thead>
         <tbody>
-          <tr><td><div class="t">Koya Operations</div><div class="s">Mr Junaid</div></td><td><span class="status s-pending">Awaiting approval</span><div class="s">Resubmitted after changes</div></td><td><div class="owner"><span class="initials sp">JE</span><div>Jordan Ellis<small>Salesperson</small></div></div></td><td class="r faint tabular">12 min ago</td></tr>
+          <tr data-go="editor"><td><div class="t">Koya Operations</div><div class="s">Mr Junaid</div></td><td><span class="status s-pending">Awaiting approval</span><div class="s">Resubmitted after changes</div></td><td><div class="owner"><span class="initials sp">JE</span><div>Jordan Ellis<small>Salesperson</small></div></div></td><td class="r faint tabular">12 min ago</td></tr>
           <tr><td><div class="t">Atlas Fintech</div><div class="s">Tom Reyes</div></td><td><span class="status s-draft s-generating">Generating draft</span><div class="s">12 seconds</div></td><td><div class="owner"><span class="initials sp">JE</span><div>Jordan Ellis<small>Salesperson</small></div></div></td><td class="r faint tabular">Just now</td></tr>
           <tr><td><div class="t">Northwind Logistics</div><div class="s">Priya Shah</div></td><td><span class="status s-changes">Changes requested</span><div class="s attn-text">1 gap to fill</div></td><td><div class="owner"><span class="initials ap">MJ</span><div>Mo Junaid<small>Salesperson</small></div></div></td><td class="r faint tabular">2 h ago</td></tr>
           <tr><td><div class="t">Harbour Hotels</div><div class="s">Leah Kim</div></td><td><span class="status s-approved">Approved</span><div class="s">Ready to send</div></td><td><div class="owner"><span class="initials ap">MJ</span><div>Mo Junaid<small>Salesperson</small></div></div></td><td class="r faint tabular">Today, 09:12</td></tr>
@@ -278,8 +277,8 @@ mark{background:var(--mark);color:inherit;padding:0 2px;border-radius:2px}
       <div class="mark" style="color:var(--teal)"><span data-brand></span><span style="color:var(--ink)">Koya Proposals</span></div>
       <button class="btn btn-primary new"><i data-lucide="plus"></i> New proposal</button>
       <nav class="nav">
-        <a href="#"><i data-lucide="layout-list"></i> Proposals</a>
-        <a class="on" href="#"><i data-lucide="stamp"></i> Approvals <span class="n tabular">2</span></a>
+        <a href="#" data-go="dash"><i data-lucide="layout-list"></i> Proposals</a>
+        <a class="on" href="#" data-go="editor"><i data-lucide="stamp"></i> Approvals <span class="n tabular">2</span></a>
         <div class="label">Workspace</div>
         <a href="#"><i data-lucide="book-open-text"></i> Standard terms</a>
         <a href="#"><i data-lucide="activity"></i> Health</a>
@@ -288,7 +287,7 @@ mark{background:var(--mark);color:inherit;padding:0 2px;border-radius:2px}
     </aside>
     <main>
       <div class="bar">
-        <div class="crumb"><a href="#" class="faint">Proposals</a> <i data-lucide="chevron-right"></i> <b>Koya Operations</b></div>
+        <div class="crumb"><a href="#" class="faint" data-go="dash">Proposals</a> <i data-lucide="chevron-right"></i> <b>Koya Operations</b></div>
         <span class="status s-pending">Awaiting approval</span>
         <div class="toc" id="toc"><button class="btn btn-quiet" onclick="this.parentElement.classList.toggle('open')"><i data-lucide="list"></i> Contents <i data-lucide="chevron-down"></i></button>
           <div class="toc-menu">
@@ -405,7 +404,7 @@ mark{background:var(--mark);color:inherit;padding:0 2px;border-radius:2px}
         <p class="faint" style="margin-top:4px">Use your Koya Talent account.</p>
         <div class="field"><label>Email</label><input class="input" placeholder="name@koyatalent.com"></div>
         <div class="field"><label>Password</label><input class="input" type="password" value="password"></div>
-        <button class="btn btn-primary" style="width:100%;justify-content:center;margin-top:22px;height:40px">Sign in</button>
+        <button class="btn btn-primary" data-go="dash" style="width:100%;justify-content:center;margin-top:22px;height:40px">Sign in</button>
       </form>
     </div>
   </div>
@@ -425,11 +424,13 @@ const COVERS = [
 ];
 const cover = ([co, t, c]) => `<div class="cover" style="--c:${c}"><div class="by">KOYA TALENT</div><div class="rule"></div><div class="ttl">${co}</div><div class="sub">${t}</div><div class="foot"><span>Proposal</span><span>Approved</span></div></div>`;
 document.querySelectorAll("[data-covers]").forEach((t) => { t.innerHTML = [...COVERS, ...COVERS].map(cover).join(""); });
-document.querySelectorAll(".switch button").forEach((b) => b.addEventListener("click", () => {
-  document.querySelectorAll(".switch button").forEach((x) => x.classList.toggle("on", x === b));
-  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === b.dataset.v));
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-go]");
+  if (!el) return;
+  e.preventDefault();
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === el.dataset.go));
   window.scrollTo(0, 0);
-}));
+});
 lucide.createIcons();
 </script>
 </body>

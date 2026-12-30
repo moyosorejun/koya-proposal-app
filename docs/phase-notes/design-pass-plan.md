@@ -1,6 +1,6 @@
 # Design pass plan (before Phase 3)
 
-Status: **plan, waiting for Mo's approval.** Nothing below is built yet.
+Status: **direction signed off by Mo on 30 Dec (D45)**, as mockup v2.1 in `docs/design/koya-studio-mockup.html`. Where this plan and the mockup differ, the mockup wins (it replaced v1's navy bands, coral, floating shapes and gradient cards). Not yet built into the app.
 
 ## Why
 
