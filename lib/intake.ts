@@ -49,6 +49,36 @@ export const FIELD_LABELS: Record<IntakeField, string> = {
   estimated_pricing: "Estimated pricing",
 };
 
+/** What each field is for, shown under it (Koya Studio intake, D48). */
+export const FIELD_HINTS: Record<IntakeField, string> = {
+  client_name: "The person the proposal is addressed to.",
+  client_email: "Where the proposal link and PDF go. Check the spelling.",
+  company_name: "As the client writes it.",
+  date_of_call: "The day of the discovery call.",
+  salesperson_name: "You, unless you are drafting for a colleague.",
+  client_needs_summary: "What the client said they need, in their words where you can.",
+  project_scope: "Roles, numbers, locations and anything ruled out.",
+  goals_and_objectives: "What success looks like for them, and by when.",
+  recommended_services: "What Koya will do: search, screening, assessments, onboarding.",
+  proposed_timeline: "Only dates that were discussed. Leave blank if none were.",
+  estimated_pricing: "Only what was quoted or agreed. Claude never invents a price.",
+};
+
+/** A realistic example in each empty field (placeholder text), so people see the level of detail that helps. */
+export const FIELD_EXAMPLES: Record<IntakeField, string> = {
+  client_name: "Priya Shah",
+  client_email: "priya.shah@northwind.co.uk",
+  company_name: "Northwind Logistics",
+  date_of_call: "",
+  salesperson_name: "Jordan Ellis",
+  client_needs_summary: "Two new warehouses open in March. They need site managers and shift leads, and their last agency sent weak shortlists.",
+  project_scope: "2 site managers and 6 shift leads, Leeds and Bristol. Permanent roles. No temp staff.",
+  goals_and_objectives: "All 8 roles filled by 31 March, with at least 3 strong candidates per role.",
+  recommended_services: "Retained search for the site managers, volume screening for the shift leads, reference checks.",
+  proposed_timeline: "Kick-off week of 18 January; shortlists by early February; offers by mid-March.",
+  estimated_pricing: "15% of first-year base salary per hire, payable on start. 12-week free replacement.",
+};
+
 /** D3: these five must be filled in. The other six go through the gap check (A4, Phase 3). */
 export const REQUIRED_FIELDS: IntakeField[] = ["client_name", "client_email", "company_name", "date_of_call", "salesperson_name"];
 

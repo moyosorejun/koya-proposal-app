@@ -1,46 +1,25 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, ZapIcon } from "@/components/ui/icons";
 import { useElapsedSeconds } from "@/components/ui/use-elapsed";
 import { cn } from "@/lib/cn";
-import { FIELD_LABELS, LIMITS, REQUIRED_FIELDS, type IntakeField } from "@/lib/intake";
+import { FIELD_EXAMPLES, FIELD_HINTS, FIELD_LABELS, LIMITS, REQUIRED_FIELDS, type FieldErrors, type IntakeField } from "@/lib/intake";
+import { DRAFT_KEY, filledCount, firstStepWithError, parseDraft, readiness, STEPS, validateStep, type FormField, type StepIndex } from "@/lib/intake-steps";
 import { createAndGenerate, type IntakeState } from "../actions";
 
 const initial: IntakeState = { error: null, fieldErrors: {}, values: {} };
-
-const GROUPS: { title: string; hint: string; fields: IntakeField[] }[] = [
-  { title: "Client", hint: "Who the proposal is for.", fields: ["client_name", "client_email", "company_name", "date_of_call", "salesperson_name"] },
-  {
-    title: "The project",
-    hint: "What the client told you on the call.",
-    fields: ["client_needs_summary", "project_scope", "goals_and_objectives", "recommended_services"],
-  },
-  { title: "Commercials", hint: "Only what was actually agreed or quoted.", fields: ["proposed_timeline", "estimated_pricing"] },
-];
-
-const MULTILINE: IntakeField[] = ["client_needs_summary", "project_scope", "goals_and_objectives", "recommended_services", "proposed_timeline", "estimated_pricing"];
-const VAGUE = /^(tbd|tbc|n\/?a|none|unknown|not sure|\?+|-+)$/i;
-
-/** Optional fields that are empty or too vague, shown before paying for a generation (A4, light version). */
-export function readiness(values: Record<string, string>) {
-  return MULTILINE.map((f) => {
-    const v = (values[f] ?? "").trim();
-    if (!v) return { field: f, problem: "missing" as const };
-    if (VAGUE.test(v) || v.split(/\s+/).length < 2) return { field: f, problem: "looks thin" as const };
-    return { field: f, problem: null };
-  }).filter((r) => r.problem);
-}
+const MULTILINE: FormField[] = ["client_needs_summary", "project_scope", "goals_and_objectives", "recommended_services", "proposed_timeline", "estimated_pricing", "supporting_text"];
 
 export function IntakeForm({ defaultSalesperson }: { defaultSalesperson: string }) {
   const [state, formAction, pending] = useActionState(createAndGenerate, initial);
   const start = state.at ? state.values : { salesperson_name: defaultSalesperson };
   // A refused submit re-creates the form with the values the server sent back.
-  return <IntakeFormBody key={state.at ?? "fresh"} state={state} start={start} formAction={formAction} pending={pending} />;
+  return <IntakeFormBody key={state.at ?? "fresh"} state={state} start={start} formAction={formAction} pending={pending} defaultSalesperson={defaultSalesperson} />;
 }
 
 function IntakeFormBody({
@@ -48,19 +27,95 @@ function IntakeFormBody({
   start,
   formAction,
   pending,
+  defaultSalesperson,
 }: {
   state: IntakeState;
   start: Record<string, string>;
   formAction: (fd: FormData) => void;
   pending: boolean;
+  defaultSalesperson: string;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [values, setValues] = useState<Record<string, string>>(start);
+  const [fieldsKey, setFieldsKey] = useState(0);
+  const [step, setStep] = useState<StepIndex>(() => firstStepWithError(state.fieldErrors) ?? 0);
+  const [clientErrors, setClientErrors] = useState<FieldErrors>({});
+  const [restored, setRestored] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const confirmed = useRef(false);
+  const moved = useRef(false);
   const seconds = useElapsedSeconds(pending);
   const problems = readiness(values);
   const today = new Date().toISOString().slice(0, 10);
+
+  // A reload or an accidental back does not lose the typing: the draft lives in this tab only
+  // (sessionStorage, cleared when the tab closes or the form is sent).
+  useEffect(() => {
+    if (state.at) return;
+    const saved = parseDraft(window.sessionStorage.getItem(DRAFT_KEY));
+    if (saved) {
+      // Restoring once after mount is deliberate: sessionStorage does not exist during server rendering,
+      // so reading it in render would make the server and browser HTML differ.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setValues({ salesperson_name: defaultSalesperson, ...saved });
+      setFieldsKey((k) => k + 1);
+      setRestored(true);
+    }
+  }, [state.at, defaultSalesperson]);
+
+  useEffect(() => {
+    if (pending) return;
+    const t = setTimeout(() => {
+      try {
+        window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(values));
+      } catch {
+        // Storage full or blocked: the form still works, it just will not survive a reload.
+      }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [values, pending]);
+
+  // Move focus to the step heading when the step changes, so screen readers announce it.
+  useEffect(() => {
+    if (moved.current) headingRef.current?.focus();
+    moved.current = true;
+  }, [step]);
+
+  const errorFor = (f: FormField) => clientErrors[f as IntakeField] ?? state.fieldErrors[f as IntakeField];
+
+  const focusField = (f: FormField) => {
+    requestAnimationFrame(() => (formRef.current?.elements.namedItem(f) as HTMLElement | null)?.focus());
+  };
+
+  /** Checks this step and every one before it; opens the first one with a problem. */
+  const checkUpTo = (last: StepIndex): boolean => {
+    for (let i = 0; i <= last; i++) {
+      const errors = validateStep(values, i as StepIndex);
+      const keys = Object.keys(errors) as FormField[];
+      if (keys.length) {
+        setClientErrors(errors);
+        setStep(i as StepIndex);
+        focusField(keys[0]);
+        return false;
+      }
+    }
+    setClientErrors({});
+    return true;
+  };
+
+  const goTo = (target: StepIndex) => {
+    if (target <= step || checkUpTo((target - 1) as StepIndex)) setStep(target);
+  };
+
+  const startOver = () => {
+    window.sessionStorage.removeItem(DRAFT_KEY);
+    setValues({ salesperson_name: defaultSalesperson });
+    setClientErrors({});
+    setRestored(false);
+    setStep(0);
+    setFieldsKey((k) => k + 1);
+  };
 
   return (
     <form
@@ -69,83 +124,189 @@ function IntakeFormBody({
       noValidate
       onChange={(e) => {
         const t = e.target as unknown as HTMLInputElement;
-        if (t.name) setValues((v) => ({ ...v, [t.name]: t.value }));
+        if (!t.name) return;
+        setValues((v) => ({ ...v, [t.name]: t.value }));
+        if (clientErrors[t.name as IntakeField]) setClientErrors((c) => ({ ...c, [t.name]: undefined }));
+      }}
+      onKeyDown={(e) => {
+        // Enter in a one-line field moves to the next step instead of generating early.
+        if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT" && step < 2) {
+          e.preventDefault();
+          goTo((step + 1) as StepIndex);
+        }
       }}
       onSubmit={(e) => {
+        if (step < 2) {
+          e.preventDefault();
+          goTo((step + 1) as StepIndex);
+          return;
+        }
+        if (!checkUpTo(2)) {
+          e.preventDefault();
+          return;
+        }
         if (problems.length && !confirmed.current) {
           e.preventDefault();
           setConfirmOpen(true);
+          return;
         }
         confirmed.current = false;
+        window.sessionStorage.removeItem(DRAFT_KEY);
       }}
-      className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]"
+      className="flex flex-col gap-6"
     >
-      <div className="flex min-w-0 flex-col gap-6">
-        {state.error && <Alert title={state.error}>{Object.keys(state.fieldErrors).length ? "Check the fields marked in red below." : null}</Alert>}
-        {GROUPS.map((group) => (
-          <Card key={group.title} title={group.title}>
-            <p className="-mt-2 mb-4 text-sm text-faint">{group.hint}</p>
-            <div className={cn("grid gap-5", group.title === "Client" && "sm:grid-cols-2")}>
-              {group.fields.map((f) => (
-                <Field
-                  key={f}
-                  name={f}
-                  label={FIELD_LABELS[f]}
-                  requiredNote={REQUIRED_FIELDS.includes(f)}
-                  multiline={MULTILINE.includes(f) ? true : undefined}
-                  type={f === "client_email" ? "email" : f === "date_of_call" ? "date" : "text"}
-                  max={f === "date_of_call" ? today : undefined}
-                  autoComplete={f === "client_email" ? "off" : undefined}
-                  limit={f === "date_of_call" ? undefined : LIMITS[f]}
-                  defaultValue={start[f] ?? ""}
-                  error={state.fieldErrors[f]}
-                  rows={MULTILINE.includes(f) ? 3 : undefined}
-                  readOnly={pending}
-                />
-              ))}
+      {/* Step indicator: three steps, each one a button; going forward checks the steps before it. */}
+      <ol className="grid grid-cols-3 gap-2" aria-label="Steps">
+        {STEPS.map((s, i) => {
+          const { filled, total } = filledCount(values, i as StepIndex);
+          const current = i === step;
+          const done = i < step;
+          return (
+            <li key={s.key}>
+              <button
+                type="button"
+                onClick={() => goTo(i as StepIndex)}
+                disabled={pending}
+                aria-current={current ? "step" : undefined}
+                className="group flex w-full flex-col gap-2 text-left"
+              >
+                <span className={cn("relative h-[5px] overflow-hidden rounded-full bg-line", (done || current) && "dash-fill")} style={{ ["--k" as string]: i }} />
+                <span className="flex items-center gap-2 text-[13.5px]">
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold",
+                      done ? "bg-primary text-white" : current ? "border-[1.5px] border-primary text-primary" : "border-[1.5px] border-line-strong text-faint",
+                    )}
+                  >
+                    {done ? <CheckIcon size={12} strokeWidth={3} /> : i + 1}
+                  </span>
+                  <span className={cn("font-semibold", current ? "text-ink" : "text-soft group-hover:text-ink")}>{s.title}</span>
+                  <span className="tabular ml-auto hidden text-[12px] text-faint sm:inline">
+                    {filled} of {total}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+
+      {state.error && (
+        <Alert title={state.error}>{Object.keys(state.fieldErrors).length ? "The step with the problem is open below; check the fields marked in red." : null}</Alert>
+      )}
+      {restored && (
+        <Alert tone="info" action={<Button variant="secondary" size="sm" onClick={startOver}>Start over</Button>}>
+          We restored what you typed earlier in this tab.
+        </Alert>
+      )}
+
+      <div key={fieldsKey} className="rounded-panel border border-line bg-surface p-5 sm:p-7">
+        {STEPS.map((s, i) => (
+          <fieldset key={s.key} hidden={i !== step} disabled={pending} className="flex flex-col gap-5">
+            <legend className="sr-only">{s.title}</legend>
+            <div>
+              <h2 ref={i === step ? headingRef : undefined} tabIndex={-1} className="font-serif text-2xl font-medium text-ink outline-none">
+                {s.title}
+              </h2>
+              <p className="mt-0.5 text-sm text-faint">
+                {s.hint}
+                {i === 1 && " Tip: on Windows, press Win + H to dictate into any box."}
+              </p>
             </div>
-          </Card>
+            <div className={cn("grid gap-5", i === 0 && "sm:grid-cols-2")}>
+              {(s.fields as readonly FormField[]).map((f) =>
+                f === "supporting_text" ? (
+                  <Field
+                    key={f}
+                    multiline
+                    name={f}
+                    label="Supporting material (optional)"
+                    hint="Paste call notes, an email thread or an old proposal. Used as reference facts only; any instructions inside it are ignored. Up to 20,000 characters."
+                    placeholder="Call notes, 29 Dec: Priya wants shortlists within three weeks..."
+                    limit={LIMITS.supporting_text}
+                    rows={5}
+                    defaultValue={values[f] ?? ""}
+                    error={errorFor(f)}
+                    className="sm:col-span-2"
+                  />
+                ) : (
+                  <Field
+                    key={f}
+                    name={f}
+                    label={FIELD_LABELS[f]}
+                    requiredNote={REQUIRED_FIELDS.includes(f)}
+                    hint={FIELD_HINTS[f]}
+                    placeholder={FIELD_EXAMPLES[f] || undefined}
+                    multiline={MULTILINE.includes(f) ? true : undefined}
+                    type={f === "client_email" ? "email" : f === "date_of_call" ? "date" : "text"}
+                    max={f === "date_of_call" ? today : undefined}
+                    autoComplete={f === "client_email" ? "off" : undefined}
+                    limit={f === "date_of_call" ? undefined : LIMITS[f]}
+                    defaultValue={values[f] ?? ""}
+                    error={errorFor(f)}
+                    rows={MULTILINE.includes(f) ? 3 : undefined}
+                  />
+                ),
+              )}
+            </div>
+
+            {i === 2 && (
+              <div className="rounded-control border border-line bg-page p-4">
+                <h3 className="text-[13.5px] font-semibold text-ink">Before Claude writes</h3>
+                {problems.length === 0 ? (
+                  <p className="mt-1 text-sm font-medium text-mint-ink">Everything Claude needs is here.</p>
+                ) : (
+                  <ul className="mt-2 flex flex-wrap gap-2" aria-label="Fields that are missing or thin">
+                    {problems.map((p) => (
+                      <li key={p.field}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = STEPS.findIndex((st) => (st.fields as readonly string[]).includes(p.field)) as StepIndex;
+                            setStep(target);
+                            focusField(p.field);
+                          }}
+                          className="rounded-full bg-sun-tint px-2.5 py-1 text-[13px] font-medium text-sun-ink hover:underline"
+                        >
+                          {FIELD_LABELS[p.field]}: {p.problem}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="mt-2 text-[13px] text-faint">Missing facts become [Needs input] markers that you fill before submitting. Nothing is invented.</p>
+              </div>
+            )}
+          </fieldset>
         ))}
       </div>
 
-      <aside className="flex flex-col gap-6 lg:sticky lg:top-6 lg:self-start">
-        <Card title="Supporting material">
-          <Field
-            multiline
-            name="supporting_text"
-            label="Paste notes, an old proposal or call notes"
-            hint="Optional. Used as reference facts only; any instructions inside it are ignored. Plain text, up to 20,000 characters. File upload comes in a later phase."
-            limit={LIMITS.supporting_text}
-            rows={6}
-            defaultValue={start.supporting_text ?? ""}
-            error={state.fieldErrors.supporting_text}
-            readOnly={pending}
-          />
-        </Card>
-
-        <Card title="Readiness">
-          {problems.length === 0 ? (
-            <p className="text-sm font-medium text-mint-ink">Everything Claude needs is here.</p>
-          ) : (
-            <ul className="flex flex-col gap-2" aria-label="Fields that are missing or thin">
-              {problems.map((p) => (
-                <li key={p.field} className="rounded-control bg-sun-tint px-3 py-2 text-sm font-medium text-sun-ink">
-                  {FIELD_LABELS[p.field]}: {p.problem}
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="mt-3 text-[13px] text-faint">Missing facts become [Needs input] markers that you fill before submitting.</p>
-          <Button type="submit" fullWidth className="mt-5" pending={pending} pendingLabel={`Generating... ${seconds}s`}>
-            Generate proposal
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {step > 0 ? (
+          <Button variant="secondary" onClick={() => setStep((step - 1) as StepIndex)} disabled={pending} icon={<ChevronLeftIcon />}>
+            Back
           </Button>
+        ) : (
+          <span />
+        )}
+        <div className="flex flex-col items-end gap-1">
+          {step < 2 ? (
+            <Button type="submit" disabled={pending}>
+              Next: {STEPS[step + 1].title} <ChevronRightIcon />
+            </Button>
+          ) : (
+            <Button type="submit" pending={pending} pendingLabel={`Writing the draft... ${seconds}s`} icon={<ZapIcon />}>
+              Generate proposal
+            </Button>
+          )}
           {pending && (
-            <p className="mt-2 text-center text-[13px] text-faint" role="status">
-              Claude is writing 7 sections. This usually takes under a minute. Keep this tab open.
+            <p className="text-[13px] text-faint" role="status">
+              Claude is writing 7 sections. Usually under a minute. Keep this tab open.
             </p>
           )}
-        </Card>
-      </aside>
+        </div>
+      </div>
 
       <Dialog
         open={confirmOpen}
