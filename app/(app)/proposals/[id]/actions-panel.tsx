@@ -1,9 +1,10 @@
 "use client";
 
 import { useActionState, useCallback, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
+import { CheckIcon, ExternalIcon, MessageIcon, RotateIcon, SendIcon, ZapIcon } from "@/components/ui/icons";
 import { useElapsedSeconds } from "@/components/ui/use-elapsed";
 import type { ProposalStatus } from "@/lib/status";
 import { approveAction, generateAction, requestChangesAction, sendAction, submitAction } from "../actions";
@@ -26,20 +27,24 @@ type Props = {
   isApprover: boolean;
   reasons: Reasons;
   send: SendPreview;
+  /** The id of the "Next step" note in the rail, which explains a disabled button (08). */
+  reasonId: string;
+  /** The client page, once sent. */
+  clientHref: string | null;
 };
 
 function Hidden({ id }: { id: string }) {
   return <input type="hidden" name="proposalId" value={id} />;
 }
 
-function GenerateButton({ proposalId, reason, retry }: { proposalId: string; reason: string | null; retry: boolean }) {
+function GenerateButton({ proposalId, reason, retry, reasonId }: { proposalId: string; reason: string | null; retry: boolean; reasonId: string }) {
   const [state, action, pending] = useActionState(generateAction, idle);
   useActionToast(state);
   const seconds = useElapsedSeconds(pending);
   return (
     <form action={action}>
       <Hidden id={proposalId} />
-      <Button type="submit" fullWidth disabledReason={reason} pending={pending} pendingLabel={`Generating... ${seconds}s`}>
+      <Button type="submit" disabledReason={reason} reasonId={reasonId} pending={pending} pendingLabel={`Generating... ${seconds}s`} icon={retry ? <RotateIcon /> : <ZapIcon />}>
         {retry ? "Retry generation" : "Generate draft"}
       </Button>
     </form>
@@ -49,56 +54,92 @@ function GenerateButton({ proposalId, reason, retry }: { proposalId: string; rea
 function SimpleAction({
   proposalId,
   reason,
+  reasonId,
   label,
   pendingLabel,
   run,
-  variant = "primary",
+  icon,
 }: {
   proposalId: string;
   reason: string | null;
+  reasonId: string;
   label: string;
   pendingLabel: string;
   run: typeof submitAction;
-  variant?: "primary" | "secondary";
+  icon?: React.ReactNode;
 }) {
   const [state, action, pending] = useActionState(run, idle);
   useActionToast(state);
   return (
     <form action={action}>
       <Hidden id={proposalId} />
-      <Button type="submit" variant={variant} fullWidth disabledReason={reason} pending={pending} pendingLabel={pendingLabel}>
+      <Button type="submit" disabledReason={reason} reasonId={reasonId} pending={pending} pendingLabel={pendingLabel} icon={icon}>
         {label}
       </Button>
     </form>
   );
 }
 
-function RequestChanges({ proposalId, reason }: { proposalId: string; reason: string | null }) {
+const QUICK_REASONS = ["Pricing needs a change", "Timeline needs a change", "Scope is unclear", "Tone or wording"];
+
+function RequestChanges({ proposalId, reason, reasonId }: { proposalId: string; reason: string | null; reasonId: string }) {
   const [open, setOpen] = useState(false);
+  const [comment, setComment] = useState("");
   const [state, action, pending] = useActionState(requestChangesAction, idle);
-  const close = useCallback(() => setOpen(false), []);
+  const close = useCallback(() => {
+    setOpen(false);
+    setComment("");
+  }, []);
   useActionToast(state, close);
   return (
     <>
-      <Button variant="secondary" fullWidth onClick={() => setOpen(true)} disabledReason={reason}>
+      <Button variant="secondary" onClick={() => setOpen(true)} disabledReason={reason} reasonId={reasonId} icon={<MessageIcon />}>
         Request changes
       </Button>
       <Dialog
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => !pending && setOpen(false)}
         title="Request changes"
-        description="The proposal goes back to the salesperson with your comment. A comment is required."
+        description="The proposal goes back to the salesperson with your comment. Say what to change and why."
       >
         <form action={action} className="flex flex-col gap-4">
           <Hidden id={proposalId} />
-          <Field multiline name="comment" label="What needs to change?" limit={2000} rows={4} required readOnly={pending} />
-          {state.ok === false && !pending && <p className="text-sm font-medium text-bad-ink">{state.message}</p>}
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Start from a common reason">
+            {QUICK_REASONS.map((r) => (
+              <button
+                key={r}
+                type="button"
+                disabled={pending}
+                onClick={() => setComment((c) => (c.trim() ? `${c.trim()}\n${r}: ` : `${r}: `))}
+                className="rounded-full border border-line-strong px-3 py-1 text-[13px] font-medium text-soft hover:border-field hover:text-ink"
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+          <Field
+            multiline
+            name="comment"
+            label="What needs to change?"
+            limit={2000}
+            rows={5}
+            required
+            readOnly={pending}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder="Our standard fee for operations roles is 15%, not 18%. Make clear the replacement applies once per role."
+          />
+          {state.ok === false && !pending && (
+            <p role="alert" className="text-sm font-medium text-bad-ink">
+              {state.message}
+            </p>
+          )}
           <div className="flex flex-wrap justify-end gap-3">
             <Button variant="secondary" onClick={() => setOpen(false)} disabled={pending}>
               Cancel
             </Button>
-            <Button type="submit" pending={pending} pendingLabel="Sending back...">
-              Request changes
+            <Button type="submit" pending={pending} pendingLabel="Sending back..." disabled={!comment.trim()}>
+              Send back with comment
             </Button>
           </div>
         </form>
@@ -107,7 +148,7 @@ function RequestChanges({ proposalId, reason }: { proposalId: string; reason: st
   );
 }
 
-function SendDialog({ proposalId, reason, preview, retry }: { proposalId: string; reason: string | null; preview: SendPreview; retry: boolean }) {
+function SendDialog({ proposalId, reason, reasonId, preview, retry }: { proposalId: string; reason: string | null; reasonId: string; preview: SendPreview; retry: boolean }) {
   const [open, setOpen] = useState(false);
   const [checked, setChecked] = useState(false);
   const [state, action, pending] = useActionState(sendAction, idle);
@@ -116,10 +157,15 @@ function SendDialog({ proposalId, reason, preview, retry }: { proposalId: string
   const blocked = preview.uncertain && !checked;
   return (
     <>
-      <Button fullWidth onClick={() => setOpen(true)} disabledReason={reason}>
+      <Button onClick={() => setOpen(true)} disabledReason={reason} reasonId={reasonId} icon={retry ? <RotateIcon /> : <SendIcon />}>
         {retry ? "Retry send" : "Send to client"}
       </Button>
-      <Dialog open={open} onClose={() => !pending && setOpen(false)} title={retry ? "Retry sending" : "Send to the client"} description="Check the details. The email uses the Koya client template, with the PDF attached.">
+      <Dialog
+        open={open}
+        onClose={() => !pending && setOpen(false)}
+        title={retry ? "Retry sending" : "Send to the client"}
+        description="Check the details. The email uses the Koya client template, with the PDF attached."
+      >
         <form action={action} className="flex flex-col gap-4">
           <Hidden id={proposalId} />
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-control bg-page p-4 text-sm">
@@ -139,8 +185,12 @@ function SendDialog({ proposalId, reason, preview, retry }: { proposalId: string
               I checked the koyaops Sent folder and it was not sent.
             </label>
           )}
-          {state.ok === false && !pending && <p className="text-sm font-medium text-bad-ink">{state.message}</p>}
-          <div className="flex flex-wrap justify-end gap-3">
+          {state.ok === false && !pending && (
+            <p role="alert" className="text-sm font-medium text-bad-ink">
+              {state.message}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center justify-end gap-3">
             <Button variant="secondary" onClick={() => setOpen(false)} disabled={pending}>
               Cancel
             </Button>
@@ -154,36 +204,40 @@ function SendDialog({ proposalId, reason, preview, retry }: { proposalId: string
   );
 }
 
-/** The primary action for this user and status (08 "Primary action by role and status"). */
-export function ActionsPanel({ proposalId, status, isOwner, isApprover, reasons, send }: Props) {
+/**
+ * The main actions for this person and status, in the editor's top bar (08 "Primary action by role
+ * and status"). A blocked action stays visible but disabled, and the "Next step" note says why.
+ * Actions this person can never take here are not shown at all.
+ */
+export function ActionsPanel({ proposalId, status, isOwner, isApprover, reasons, send, reasonId, clientHref }: Props) {
+  const mayAct = isOwner || isApprover;
   if (status === "draft" || status === "generation_failed" || status === "generating") {
-    return <GenerateButton proposalId={proposalId} reason={reasons.generate} retry={status === "generation_failed"} />;
+    if (!mayAct) return null;
+    return <GenerateButton proposalId={proposalId} reason={reasons.generate} reasonId={reasonId} retry={status === "generation_failed"} />;
   }
   if (status === "in_review") {
-    return isOwner ? (
-      <SimpleAction proposalId={proposalId} reason={reasons.submit} label="Submit for approval" pendingLabel="Submitting..." run={submitAction} />
-    ) : (
-      <p className="text-sm text-soft">Waiting for the salesperson to finish and submit it.</p>
-    );
+    if (!isOwner) return null;
+    return <SimpleAction proposalId={proposalId} reason={reasons.submit} reasonId={reasonId} label="Submit for approval" pendingLabel="Submitting..." run={submitAction} icon={<CheckIcon />} />;
   }
   if (status === "pending_approval") {
-    if (!isApprover || isOwner) {
-      return (
-        <div className="flex flex-col gap-2">
-          <p className="text-sm text-soft">Waiting for an approver. Editing now sends it back to review.</p>
-          {isApprover && <Button fullWidth disabledReason={reasons.approve}>Approve</Button>}
-        </div>
-      );
-    }
+    if (!isApprover || isOwner) return null;
     return (
-      <div className="flex flex-col gap-3">
-        <SimpleAction proposalId={proposalId} reason={reasons.approve} label="Approve" pendingLabel="Approving..." run={approveAction} />
-        <RequestChanges proposalId={proposalId} reason={reasons.requestChanges} />
+      <div className="flex flex-wrap items-center gap-2">
+        <RequestChanges proposalId={proposalId} reason={reasons.requestChanges} reasonId={reasonId} />
+        <SimpleAction proposalId={proposalId} reason={reasons.approve} reasonId={reasonId} label="Approve" pendingLabel="Approving..." run={approveAction} icon={<CheckIcon />} />
       </div>
     );
   }
   if (status === "approved" || status === "send_failed" || status === "sending") {
-    return <SendDialog proposalId={proposalId} reason={reasons.send} preview={send} retry={status === "send_failed"} />;
+    if (!mayAct) return null;
+    return <SendDialog proposalId={proposalId} reason={reasons.send} reasonId={reasonId} preview={send} retry={status === "send_failed"} />;
+  }
+  if (status === "sent" && clientHref) {
+    return (
+      <ButtonLink href={clientHref} variant="secondary" target="_blank" rel="noopener">
+        <ExternalIcon /> Client page
+      </ButtonLink>
+    );
   }
   return null;
 }

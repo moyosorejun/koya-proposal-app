@@ -1,27 +1,31 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { io } from "next/cache";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Alert } from "@/components/ui/alert";
 import { ApprovalSeal } from "@/components/ui/approval-seal";
-import { ButtonLink } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Chip } from "@/components/ui/chip";
+import { RoleTag } from "@/components/ui/chip";
 import { FlashToast } from "@/components/ui/flash-toast";
-import { JourneyRail } from "@/components/ui/journey-rail";
+import { ChevronRightIcon } from "@/components/ui/icons";
+import { Initials } from "@/components/ui/person";
 import { RefreshButton } from "@/components/ui/refresh-button";
-import { Skeleton, SkeletonRows } from "@/components/ui/skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
 import { StatusChip } from "@/components/ui/status-chip";
 import { requireUser } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { clientEmailSubject } from "@/lib/email/client-email";
 import { pdfFilename } from "@/lib/pdf/proposal-pdf";
+import { relativeTime, ROLE_WORD } from "@/lib/proposal/dashboard";
+import { changedUnits, changesSince, milestones, nextStepNote, roleVerb, showChangesSince } from "@/lib/proposal/editor-view";
 import { formatCallDate } from "@/lib/proposal/placeholders";
 import { canApprove, canEdit, canGenerate, canRequestChanges, canSend, canSubmit } from "@/lib/proposal/rules";
-import { DOCUMENT_LAYOUT, findNeedsInput, SECTION_LABELS, type SectionKey } from "@/lib/proposal/sections";
+import { DOCUMENT_LAYOUT, findNeedsInput, SECTION_KEYS, SECTION_LABELS, type SectionKey } from "@/lib/proposal/sections";
 import { isProposalStatus, type ProposalStatus } from "@/lib/status";
 import { createClient } from "@/lib/supabase/server";
 import { ActionsPanel } from "./actions-panel";
+import { ContentsMenu, type ContentsItem } from "./contents-menu";
+import { AutoRefresh, SinceSeconds } from "./live-status";
 import { SectionCard, type SectionView } from "./section-card";
 
 export const metadata: Metadata = { title: "Proposal | Koya Proposals" };
@@ -36,6 +40,10 @@ const NOTICES = {
   generation_failed: { text: "The draft could not be generated. The reason is shown on the page; click Retry.", tone: "error" as const },
 };
 
+/** The seal stamps (animates) only when the approval is this fresh, i.e. right after clicking Approve. */
+const STAMP_WINDOW_MS = 90_000;
+const NEXT_STEP_ID = "next-step-note";
+
 export default function ProposalPage({ params }: { params: Params }) {
   return (
     <Suspense fallback={<EditorSkeleton />}>
@@ -46,15 +54,31 @@ export default function ProposalPage({ params }: { params: Params }) {
 
 function EditorSkeleton() {
   return (
-    <div className="flex flex-col gap-6" role="status" aria-label="Loading proposal">
-      <Skeleton className="h-9 w-2/5" />
-      <Skeleton className="h-3 w-full max-w-lg" />
-      <SkeletonRows rows={4} />
+    <div role="status" aria-label="Loading proposal">
+      <div className="flex h-14 items-center gap-4 border-b border-line px-7">
+        <Skeleton className="h-4 w-48" />
+        <Skeleton className="h-6 w-32 rounded-full" />
+      </div>
+      <div className="mx-auto mt-8 max-w-[740px] px-4">
+        <div className="rounded-doc border border-line bg-paper px-8 py-12 sm:px-16">
+          <Skeleton className="h-2.5 w-24" />
+          <Skeleton className="mt-10 h-3 w-20" />
+          <Skeleton className="mt-2 h-10 w-2/3" />
+          <Skeleton className="mt-3 h-5 w-1/3" />
+          <div className="mt-12 flex flex-col gap-3">
+            <Skeleton className="h-6 w-40" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-11/12" />
+            <Skeleton className="h-4 w-4/5" />
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const fmtDate = (iso: string | null) => (iso ? formatCallDate(String(iso).slice(0, 10)) : "");
 
 async function Editor({ params }: { params: Params }) {
   const user = await requireUser();
@@ -65,15 +89,19 @@ async function Editor({ params }: { params: Params }) {
   const db = await createClient();
   const { data: p, error } = await db
     .from("proposals")
-    .select("id, created_by, client_name, client_email, company_name, date_of_call, salesperson_name, status, approved_by, approved_at, share_token, sent_at, expires_at, first_viewed_at, view_count, last_error, created_at")
+    .select(
+      "id, created_by, client_name, client_email, company_name, date_of_call, salesperson_name, status, status_changed_at, approved_by, approved_at, share_token, sent_at, expires_at, first_viewed_at, view_count, last_error, created_at",
+    )
     .eq("id", id)
     .maybeSingle();
 
   if (error) {
     return (
-      <Alert title="Could not load this proposal." action={<RefreshButton />}>
-        Check your connection, then try again.
-      </Alert>
+      <div className="mx-auto max-w-[740px] px-4 py-10">
+        <Alert title="Could not load this proposal." action={<RefreshButton />}>
+          Check your connection, then try again.
+        </Alert>
+      </div>
     );
   }
   if (!p || !isProposalStatus(p.status)) notFound();
@@ -81,44 +109,86 @@ async function Editor({ params }: { params: Params }) {
 
   const [sectionsRes, eventsRes, commentsRes, deliveriesRes, profilesRes, genRes] = await Promise.all([
     db.from("proposal_sections").select("id, key, content, current_version, position").eq("proposal_id", id).order("position"),
-    db.from("proposal_events").select("id, type, status, message, created_at, actor_id").eq("proposal_id", id).order("created_at", { ascending: false }).limit(60),
+    db.from("proposal_events").select("id, type, status, message, created_at, actor_id").eq("proposal_id", id).order("created_at", { ascending: false }).limit(80),
     db.from("approval_comments").select("id, body, created_at, author_id").eq("proposal_id", id).order("created_at", { ascending: false }),
     db.from("deliveries").select("status, created_at").eq("proposal_id", id).order("created_at", { ascending: false }).limit(1),
-    db.from("profiles").select("id, full_name"),
-    db.from("proposal_events").select("detail").eq("proposal_id", id).eq("type", "generation_succeeded").order("created_at", { ascending: false }).limit(1),
+    db.from("profiles").select("id, full_name, role"),
+    db.from("proposal_events").select("detail, created_at").eq("proposal_id", id).eq("type", "generation_succeeded").order("created_at", { ascending: false }).limit(1),
   ]);
 
-  const sections = sectionsRes.data ?? [];
+  const sections = (sectionsRes.data ?? []).filter((s) => (SECTION_KEYS as readonly string[]).includes(s.key));
   const sectionIds = sections.map((s) => s.id);
   const versionsRes = sectionIds.length
-    ? await db.from("section_versions").select("section_id, version, source").in("section_id", sectionIds).order("version", { ascending: false })
-    : { data: [] as { section_id: string; version: number; source: string }[] };
+    ? await db.from("section_versions").select("section_id, version, source, created_at, content").in("section_id", sectionIds).order("version", { ascending: false })
+    : { data: [] as { section_id: string; version: number; source: string; created_at: string; content: string }[] };
+  const versions = versionsRes.data ?? [];
   const latestSource = new Map<string, string>();
-  for (const v of versionsRes.data ?? []) if (!latestSource.has(v.section_id)) latestSource.set(v.section_id, v.source);
+  for (const v of versions) if (!latestSource.has(v.section_id)) latestSource.set(v.section_id, v.source);
 
-  const names = new Map((profilesRes.data ?? []).map((r) => [r.id as string, r.full_name as string]));
+  await io();
+  const now = new Date();
+
+  const people = new Map((profilesRes.data ?? []).map((r) => [r.id as string, { name: r.full_name as string, role: (r.role === "approver" ? "approver" : "salesperson") as "approver" | "salesperson" }]));
+  const nameOf = (uid: string | null | undefined) => (uid ? people.get(uid)?.name : undefined);
+  const roleOf = (uid: string | null | undefined) => (uid ? people.get(uid)?.role : undefined);
   const actor = { id: user.id, role: user.role };
   const facts = { status, createdBy: p.created_by as string };
   const isOwner = user.id === p.created_by;
+  const isApprover = user.role === "approver";
   const totalGaps = sections.reduce((n, s) => n + findNeedsInput(s.content).length, 0);
   const comments = commentsRes.data ?? [];
-  const changesRequested = status === "in_review" && comments.length > 0;
+  const events = eventsRes.data ?? [];
+  const lastComment = comments[0] ?? null;
+  const lastSubmittedAt = events.find((e) => e.type === "submitted")?.created_at ?? null;
+  const changesRequested = status === "in_review" && Boolean(lastComment) && (!lastSubmittedAt || lastComment!.created_at > lastSubmittedAt);
   const uncertain = deliveriesRes.data?.[0]?.status === "uncertain";
   const editBlocked = canEdit(actor, facts);
 
-  const groupOf = new Map<SectionKey, string>();
-  for (const s of DOCUMENT_LAYOUT) for (const part of s.parts) if (part.subheading) groupOf.set(part.key, `${s.number}. ${s.title}`);
+  // "Changed since your comment" (real data: section versions saved after the latest change request).
+  const showChanged = showChangesSince(status, Boolean(lastComment));
+  const changes = changesSince(
+    sections.map((s) => ({ id: s.id, currentVersion: s.current_version })),
+    versions,
+    showChanged ? (lastComment?.created_at ?? null) : null,
+  );
+  const changedCount = [...changes.values()].filter((c) => c.changed).length;
+  const changedLabel = isApprover && !isOwner ? "Changed since your comment" : "Changed since the comment";
 
-  const views: SectionView[] = sections.map((s) => ({
-    id: s.id,
-    key: s.key,
-    label: SECTION_LABELS[s.key as SectionKey] ?? s.key,
-    group: groupOf.get(s.key as SectionKey) ?? null,
-    content: s.content,
-    version: s.current_version,
-    source: latestSource.get(s.id) ?? null,
-    gapCount: findNeedsInput(s.content).length,
-  }));
+  const byKey = new Map(sections.map((s) => [s.key as SectionKey, s]));
+  const views: SectionView[] = [];
+  const contents: ContentsItem[] = [];
+  for (const block of DOCUMENT_LAYOUT) {
+    block.parts.forEach((part, i) => {
+      const s = byKey.get(part.key);
+      if (!s) return;
+      const change = changes.get(s.id) ?? { changed: false, previous: null };
+      const gapCount = findNeedsInput(s.content).length;
+      const grouped = block.parts.length > 1;
+      views.push({
+        id: s.id,
+        key: s.key,
+        label: grouped ? (part.subheading ?? SECTION_LABELS[part.key]) : block.title,
+        number: i === 0 ? block.number : null,
+        groupTitle: grouped && i === 0 ? block.title : null,
+        content: s.content,
+        version: s.current_version,
+        source: latestSource.get(s.id) ?? null,
+        gapCount,
+        changed: change.changed,
+        changedUnits: change.changed ? [...changedUnits(change.previous ?? "", s.content)] : [],
+      });
+      if (grouped && i === 0) contents.push({ key: `group-${block.number}`, label: block.title, number: block.number, sub: false, mark: null });
+      contents.push({
+        key: s.key,
+        label: grouped ? (part.subheading ?? SECTION_LABELS[part.key]) : block.title,
+        number: grouped ? null : block.number,
+        sub: grouped,
+        mark: gapCount > 0 ? "gap" : change.changed ? "changed" : null,
+      });
+    });
+  }
+  // The group heading itself is not a link target; point it at its first part.
+  for (const c of contents) if (c.key.startsWith("group-")) c.key = views.find((v) => v.groupTitle === c.label)?.key ?? c.key;
 
   // Claude's own notes from the last generation (warnings and questions, some with no marker in the text).
   const genDetail = (genRes.data?.[0]?.detail ?? {}) as { notes?: unknown; gaps?: unknown };
@@ -126,149 +196,359 @@ async function Editor({ params }: { params: Params }) {
   const notes = rawNotes.filter((n): n is string => typeof n === "string").slice(0, 20);
   const showNotes = notes.length > 0 && status !== "sent" && status !== "sending";
 
-  const showSeal = (status === "approved" || status === "sent" || status === "sending") && p.approved_at;
+  const approved = (status === "approved" || status === "sent" || status === "sending" || status === "send_failed") && p.approved_at;
+  const stamp = Boolean(approved) && now.getTime() - new Date(p.approved_at!).getTime() < STAMP_WINDOW_MS;
+  const ownerRole = roleOf(p.created_by);
+
+  const reasons = {
+    generate: canGenerate(actor, facts),
+    submit: canSubmit(actor, facts, totalGaps),
+    approve: canApprove(actor, facts),
+    requestChanges: canRequestChanges(actor, facts),
+    send: canSend(actor, facts),
+  };
+  const mainReason =
+    status === "draft" || status === "generation_failed" ? reasons.generate
+    : status === "in_review" && isOwner ? reasons.submit
+    : status === "approved" || status === "send_failed" ? (isOwner || isApprover ? reasons.send : null)
+    : null;
+  const note = nextStepNote({ role: user.role, isOwner, status, gaps: totalGaps, changesRequested, blockedReason: mainReason });
+
+  const progress = milestones({
+    status,
+    createdAt: p.created_at,
+    firstGeneratedAt: genRes.data?.[0]?.created_at ?? null,
+    lastSubmittedAt,
+    lastChangesAt: events.find((e) => e.type === "changes_requested")?.created_at ?? null,
+    approvedAt: p.approved_at,
+    sentAt: p.sent_at,
+  });
+
+  const live = status === "generating" || status === "sending";
+  const clientHref = status === "sent" && p.share_token ? `/p/${p.share_token}` : null;
 
   return (
-    <main className="flex flex-col gap-6">
+    <main className="min-h-full">
       <Suspense fallback={null}>
         <FlashToast messages={NOTICES} />
       </Suspense>
+      {live && <AutoRefresh />}
 
-      <Link href="/proposals" className="w-fit text-sm font-semibold text-primary-ink hover:underline">
-        ← All proposals
-      </Link>
-
-      <header className="relative flex flex-col gap-4 rounded-panel border border-line bg-surface p-5 shadow-lift sm:flex-row sm:items-start sm:justify-between sm:p-6">
-        <div className="flex min-w-0 flex-col gap-3">
-          <div>
-            <h1 className="font-display text-3xl font-semibold text-ink">{p.company_name}</h1>
-            <p className="text-soft">
-              {p.client_name} · {p.client_email} · call on {formatCallDate(p.date_of_call)} · owner {names.get(p.created_by) ?? p.salesperson_name}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusChip status={status} changesRequested={changesRequested} uncertain={uncertain} />
-            {sections.length > 0 && <Chip tone="neutral">AI draft</Chip>}
-            {sections.length > 0 && <Chip tone={totalGaps ? "attention" : "success"}>{totalGaps ? `${totalGaps} ${totalGaps === 1 ? "gap" : "gaps"} to fill` : "No gaps"}</Chip>}
-            {status === "sent" && (
-              <Chip tone="info">{p.first_viewed_at ? `Viewed by client · ${p.view_count} ${p.view_count === 1 ? "view" : "views"}` : "Not opened yet"}</Chip>
-            )}
-          </div>
-          <JourneyRail status={status} withLabels className="max-w-xl" />
-        </div>
-        {showSeal && <ApprovalSeal date={formatCallDate(String(p.approved_at).slice(0, 10))} className="self-end sm:self-start" />}
-      </header>
-
-      {p.last_error && (status === "generation_failed" || status === "send_failed") && (
-        <Alert title={status === "generation_failed" ? "The draft could not be generated." : "The proposal was not sent."}>{p.last_error}</Alert>
-      )}
-      {changesRequested && comments[0] && (
-        <Alert tone="info" title={`Changes requested by ${names.get(comments[0].author_id) ?? "an approver"}`}>
-          “{comments[0].body}”
-        </Alert>
-      )}
-
-      <div className="grid gap-6 lg:grid-cols-[200px_minmax(0,1fr)_300px]">
-        <nav aria-label="Sections" className="hidden lg:block">
-          <ol className="sticky top-6 flex flex-col gap-1 text-sm">
-            {views.map((s) => (
-              <li key={s.key}>
-                <a href={`#${s.key}`} className="flex items-center justify-between rounded-control px-3 py-1.5 font-medium text-soft hover:bg-surface hover:text-ink">
-                  <span className={cn(s.group && "pl-3")}>{s.label}</span>
-                  {s.gapCount > 0 && <span aria-label={`${s.gapCount} gaps`} className="size-2 rounded-full bg-sun" />}
-                </a>
-              </li>
-            ))}
-          </ol>
+      {/* Top bar: where you are, the status, the contents, who you are, and the one action that matters. */}
+      <div className="sticky top-14 z-20 flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-line bg-[#FAFAF8]/95 px-4 py-2.5 backdrop-blur sm:px-7 md:top-0">
+        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-faint">
+          <Link href="/proposals" className="hover:text-ink">
+            Proposals
+          </Link>
+          <ChevronRightIcon aria-hidden="true" className="shrink-0" />
+          <span aria-current="page" className="truncate font-semibold text-ink">
+            {p.company_name}
+          </span>
         </nav>
-
-        <div className="flex min-w-0 flex-col gap-5">
-          {views.length === 0 ? (
-            <Card className="text-center">
-              <h2 className="font-display text-lg font-semibold text-ink">{status === "generating" ? "Claude is writing the draft" : "No draft yet"}</h2>
-              <p className="mt-1 text-soft">
-                {status === "generating"
-                  ? "This page updates when it is ready. Reload in a minute if it does not."
-                  : "Generate the draft to see the seven sections here."}
-              </p>
-            </Card>
-          ) : (
-            views.map((s) => <SectionCard key={s.id} proposalId={id} section={s} editBlockedReason={editBlocked} />)
-          )}
+        <StatusChip status={status} changesRequested={changesRequested} uncertain={uncertain} />
+        <ContentsMenu items={contents} />
+        <span className="ml-auto hidden text-[13px] whitespace-nowrap text-faint lg:inline">
+          {roleVerb({ role: user.role, isOwner, status })} <b className="font-semibold text-ink">{user.fullName}</b>
+          <RoleTag className="ml-1.5 align-[1px]">{ROLE_WORD[user.role]}</RoleTag>
+        </span>
+        <div className="ml-auto lg:ml-0">
+          <ActionsPanel
+            proposalId={id}
+            status={status}
+            isOwner={isOwner}
+            isApprover={isApprover}
+            reasons={reasons}
+            reasonId={NEXT_STEP_ID}
+            clientHref={clientHref}
+            send={{
+              to: p.client_email,
+              subject: clientEmailSubject({ clientName: p.client_name, companyName: p.company_name, salespersonName: p.salesperson_name, proposalLink: "" }),
+              linkPreview: "A private link to the client page, created when you send",
+              pdfName: pdfFilename(p.company_name),
+              uncertain,
+            }}
+          />
         </div>
+      </div>
 
-        <aside className="flex flex-col gap-5 lg:sticky lg:top-6 lg:self-start">
-          <Card title="Next step">
-            <ActionsPanel
-              proposalId={id}
-              status={status}
-              isOwner={isOwner}
-              isApprover={user.role === "approver"}
-              reasons={{
-                generate: canGenerate(actor, facts),
-                submit: canSubmit(actor, facts, totalGaps),
-                approve: canApprove(actor, facts),
-                requestChanges: canRequestChanges(actor, facts),
-                send: canSend(actor, facts),
-              }}
-              send={{
-                to: p.client_email,
-                subject: clientEmailSubject({ clientName: p.client_name, companyName: p.company_name, salespersonName: p.salesperson_name, proposalLink: "" }),
-                linkPreview: "A private link to the client page, created when you send",
-                pdfName: pdfFilename(p.company_name),
-                uncertain,
-              }}
-            />
-            {status === "sent" && p.share_token && (
-              <div className="flex flex-col gap-2 text-sm text-soft">
-                <p>Sent {p.sent_at ? formatCallDate(String(p.sent_at).slice(0, 10)) : ""}. The link works until {p.expires_at ? formatCallDate(String(p.expires_at).slice(0, 10)) : "it is revoked"}.</p>
-                <ButtonLink href={`/p/${p.share_token}`} variant="secondary" size="sm" target="_blank">
-                  Open the client page
-                </ButtonLink>
-                <p className="text-[13px] text-faint">Your own visits are not counted as client views.</p>
+      <div className="grid justify-center gap-9 px-4 pt-8 pb-24 sm:px-7 xl:grid-cols-[minmax(0,740px)_290px] min-[1760px]:grid-cols-[minmax(0,1fr)_minmax(0,740px)_minmax(0,1fr)]">
+        <div className="flex w-full max-w-[740px] min-w-0 flex-col gap-4 min-[1760px]:col-start-2">
+          {p.last_error && (status === "generation_failed" || status === "send_failed") && (
+            <Alert title={status === "generation_failed" ? "The draft could not be generated." : "The proposal was not sent."}>{p.last_error}</Alert>
+          )}
+          {changesRequested && lastComment && !(isApprover && !isOwner) && (
+            <Alert tone="attention" title={`${nameOf(lastComment.author_id) ?? "An approver"} (Approver) asked for changes, ${relativeTime(lastComment.created_at, now).toLowerCase()}`}>
+              “{lastComment.body}”
+            </Alert>
+          )}
+
+          <article aria-label={`Proposal for ${p.company_name}`} className="animate-fade-in overflow-hidden rounded-doc border border-line bg-paper shadow-doc">
+            <header className="relative border-b border-line px-6 pt-12 pb-9 sm:px-16 sm:pt-14">
+              {approved && (
+                <ApprovalSeal
+                  date={fmtDate(p.approved_at)}
+                  by={nameOf(p.approved_by) ?? "Koya Talent"}
+                  stamp={stamp}
+                  className="absolute top-6 right-5 size-24 sm:top-20 sm:right-14 sm:size-28"
+                />
+              )}
+              <p className="text-[11px] font-bold tracking-[0.16em] text-primary">KOYA TALENT</p>
+              <p className="mt-10 text-[13px] text-faint">Proposal for</p>
+              <h1 className="mt-1 pr-24 font-serif text-[36px] leading-[1.05] font-medium tracking-[-0.015em] text-ink sm:pr-32 sm:text-[44px]">{p.client_name}</h1>
+              <p className="mt-1 font-serif text-xl text-soft">{p.company_name}</p>
+              <dl className="mt-7 flex flex-wrap gap-x-7 gap-y-3 text-[13px] text-faint">
+                <div>
+                  <dt>Prepared by</dt>
+                  <dd className="text-[13.5px] font-semibold text-ink">
+                    {p.salesperson_name}
+                    {ownerRole ? `, ${ROLE_WORD[ownerRole]}` : ""}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Discovery call</dt>
+                  <dd className="text-[13.5px] font-semibold text-ink">{formatCallDate(p.date_of_call)}</dd>
+                </div>
+                <div>
+                  <dt>Client email</dt>
+                  <dd className="text-[13.5px] font-semibold break-all text-ink">{p.client_email}</dd>
+                </div>
+                <div>
+                  <dt>{status === "sent" ? "Link open until" : "Valid for"}</dt>
+                  <dd className="text-[13.5px] font-semibold text-ink">{status === "sent" && p.expires_at ? fmtDate(p.expires_at) : "30 days from sending"}</dd>
+                </div>
+              </dl>
+            </header>
+
+            {views.length > 0 ? (
+              <>
+                {views.map((s) => (
+                  <SectionCard key={s.id} proposalId={id} section={s} canEdit={editBlocked === null} changedLabel={changedLabel} />
+                ))}
+                <footer className="border-t border-line px-6 py-8 font-serif text-[17px] text-soft sm:px-16">
+                  <p>Warm regards,</p>
+                  <p className="mt-3 font-semibold text-ink">{p.salesperson_name}</p>
+                  <p>Koya Talent</p>
+                </footer>
+              </>
+            ) : status === "generating" ? (
+              <GeneratingBody since={p.status_changed_at} />
+            ) : (
+              <div className="px-6 py-14 text-center sm:px-16">
+                <p className="font-serif text-2xl text-ink">{status === "generation_failed" ? "No draft yet" : "Ready to draft"}</p>
+                <p className="mx-auto mt-2 max-w-sm text-soft">
+                  {status === "generation_failed"
+                    ? "Nothing was lost: the intake is saved. Retry generation from the top bar."
+                    : "Generate the draft from the top bar. Claude writes the seven sections from the intake, and marks anything missing for you to fill."}
+                </p>
               </div>
             )}
-          </Card>
+          </article>
+        </div>
+
+        <aside aria-label="Review, progress and activity" className="flex w-full max-w-[740px] animate-fade-in flex-col text-[13.5px] [animation-delay:100ms] xl:sticky xl:top-20 xl:max-w-none xl:self-start min-[1760px]:max-w-[300px]">
+          <RailBlock title="Next step">
+            <p id={NEXT_STEP_ID} className="text-soft">
+              {note}
+            </p>
+            {status === "sent" && (
+              <p className="mt-2 text-soft">
+                {p.first_viewed_at
+                  ? `The client opened it ${relativeTime(p.first_viewed_at, now).toLowerCase()} (${p.view_count} ${p.view_count === 1 ? "view" : "views"}). Your own visits are not counted.`
+                  : "The client has not opened it yet. Your own visits are not counted."}
+              </p>
+            )}
+            {totalGaps > 0 && status === "in_review" && (
+              <ul className="mt-2.5 flex flex-col">
+                {views
+                  .filter((v) => v.gapCount > 0)
+                  .map((v) => (
+                    <li key={v.key}>
+                      <a href={`#${v.key}`} className="flex items-center gap-2 py-1 font-medium text-ink hover:underline">
+                        <span aria-hidden="true" className="size-1.5 rounded-full bg-sun" />
+                        {v.label}
+                        <span className="text-faint">
+                          {v.gapCount} {v.gapCount === 1 ? "gap" : "gaps"}
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+              </ul>
+            )}
+          </RailBlock>
+
+          {showChanged && lastComment && changedCount > 0 && (
+            <RailBlock title={isApprover && !isOwner ? "Your review" : "Changes made"}>
+              <p className="text-soft">
+                {status === "pending_approval" ? (
+                  <>
+                    <b className="font-semibold text-ink">{nameOf(p.created_by) ?? p.salesperson_name}</b> ({ROLE_WORD[ownerRole ?? "salesperson"]}) resubmitted this{" "}
+                    {relativeTime(p.status_changed_at, now).toLowerCase()}, after {isApprover && !isOwner ? "your" : "the"} comment.
+                  </>
+                ) : (
+                  <>Since the comment:</>
+                )}{" "}
+                {changedCount} {changedCount === 1 ? "section" : "sections"} changed. {totalGaps === 0 ? "No gaps remain." : ""}
+              </p>
+              <ul className="mt-2.5 flex flex-col">
+                {views
+                  .filter((v) => v.changed)
+                  .map((v) => (
+                    <li key={v.key}>
+                      <a href={`#${v.key}`} className="flex items-center gap-2 py-1 font-medium text-ink hover:underline">
+                        <span aria-hidden="true" className="size-1.5 rounded-full bg-sun" />
+                        {v.label}
+                      </a>
+                    </li>
+                  ))}
+              </ul>
+            </RailBlock>
+          )}
+
+          <RailBlock title="Progress">
+            <ol className="flex flex-col">
+              {progress.map((m) => (
+                <li key={m.label} className={cn("grid grid-cols-[16px_1fr_auto] items-center gap-2.5 py-1", m.state === "todo" ? "text-faint" : "text-ink", m.state === "now" && "font-semibold")}>
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "size-[9px] justify-self-center rounded-full border-[1.5px]",
+                      m.state === "done" && "border-primary bg-primary",
+                      m.state === "now" && "border-sun bg-sun",
+                      m.state === "failed" && "border-bad-ink bg-bad-ink",
+                      m.state === "todo" && "border-line-strong",
+                    )}
+                  />
+                  <span>
+                    {m.label}
+                    <span className="sr-only">
+                      {" "}
+                      ({m.state === "now" ? "current step" : m.state === "failed" ? "failed" : m.state === "done" ? "done" : "not yet"})
+                    </span>
+                  </span>
+                  {m.at ? (
+                    <time dateTime={m.at} className="tabular text-[12px] font-normal text-faint">
+                      {relativeTime(m.at, now)}
+                    </time>
+                  ) : m.state === "now" ? (
+                    <span className="text-[12px] font-normal text-faint">now</span>
+                  ) : (
+                    <span />
+                  )}
+                </li>
+              ))}
+            </ol>
+          </RailBlock>
+
+          {comments.length > 0 && (
+            <RailBlock title="Comments">
+              <ol className="flex flex-col gap-3">
+                {comments.map((c) => {
+                  const author = people.get(c.author_id);
+                  return (
+                    <li key={c.id}>
+                      <div className="flex items-center gap-2 text-[13px]">
+                        <Initials name={author?.name ?? "?"} role={author?.role} size="sm" />
+                        <b className="font-semibold text-ink">{author?.name ?? "Former user"}</b>
+                        <span className="text-[12px] text-faint">
+                          {author ? ROLE_WORD[author.role] : ""} · {relativeTime(c.created_at, now)}
+                        </span>
+                      </div>
+                      <p className="mt-1 ml-8 whitespace-pre-line text-soft">{c.body}</p>
+                    </li>
+                  );
+                })}
+              </ol>
+            </RailBlock>
+          )}
 
           {showNotes && (
-            <Card title="Notes from Claude">
-              <p className="mb-3 text-[13px] text-faint">Things to check before you submit. They are not part of the proposal.</p>
-              <ul className="flex list-disc flex-col gap-2 pl-5 text-sm text-soft">
+            <RailBlock title="Notes from Claude">
+              <p className="mb-2 text-[12.5px] text-faint">Things to check before you submit. They are not part of the proposal.</p>
+              <ul className="flex list-disc flex-col gap-1.5 pl-4 text-soft">
                 {notes.map((n, i) => (
                   <li key={i}>{n}</li>
                 ))}
               </ul>
-            </Card>
+            </RailBlock>
           )}
 
-          <Card title="Activity">
-            {(eventsRes.data ?? []).length === 0 ? (
-              <p className="text-sm text-soft">Nothing logged yet.</p>
+          <RailBlock title="Activity" last>
+            {events.length === 0 ? (
+              <p className="text-soft">Nothing logged yet.</p>
             ) : (
-              <ol className="flex max-h-[28rem] flex-col gap-3 overflow-y-auto pr-1 text-sm">
-                {(eventsRes.data ?? []).map((e) => (
-                  <li key={e.id} className="flex gap-2.5">
-                    <span
-                      aria-hidden="true"
-                      className={cn("mt-1.5 size-2 shrink-0 rounded-full", e.status === "error" ? "bg-bad-ink" : e.status === "success" ? "bg-mint-ink" : "bg-field")}
-                    />
-                    <div className="min-w-0">
-                      <p className={cn("text-ink", e.status === "error" && "text-bad-ink")}>
-                        {e.status === "error" && <span className="sr-only">Error: </span>}
-                        {e.message}
-                      </p>
-                      <p className="tabular text-[12px] text-faint">
-                        <time dateTime={e.created_at}>{new Date(e.created_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" })}</time>
-                        {e.actor_id && names.get(e.actor_id) ? ` · ${names.get(e.actor_id)}` : ""}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
+              <ActivityList events={events.slice(0, 8)} now={now} nameOf={nameOf} />
             )}
-          </Card>
+            {events.length > 8 && (
+              <details className="mt-1">
+                <summary className="cursor-pointer py-1 font-semibold text-primary hover:underline">Show all {events.length} entries</summary>
+                <ActivityList events={events.slice(8)} now={now} nameOf={nameOf} />
+              </details>
+            )}
+          </RailBlock>
         </aside>
       </div>
     </main>
+  );
+}
+
+function RailBlock({ title, children, last = false }: { title: string; children: React.ReactNode; last?: boolean }) {
+  return (
+    <section className={cn("pb-[22px]", !last && "mb-[22px] border-b border-line")}>
+      <h2 className="mb-2.5 text-[12px] font-semibold text-faint">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+type EventRow = { id: string; type: string; status: string; message: string; created_at: string; actor_id: string | null };
+
+function ActivityList({ events, now, nameOf }: { events: EventRow[]; now: Date; nameOf: (id: string | null | undefined) => string | undefined }) {
+  return (
+    <ol className="flex flex-col">
+      {events.map((e) => (
+        <li key={e.id} className="flex items-start gap-2.5 py-[5px]">
+          <span
+            aria-hidden="true"
+            className={cn("mt-[7px] size-1.5 shrink-0 rounded-full", e.status === "error" ? "bg-bad-ink" : e.status === "success" ? "bg-primary" : "bg-field")}
+          />
+          <div className="min-w-0 flex-1">
+            <p className={cn("text-soft", e.status === "error" && "text-bad-ink")}>
+              {e.status === "error" && <span className="sr-only">Error: </span>}
+              {e.message}
+            </p>
+            <p className="text-[12px] text-faint">
+              <time dateTime={e.created_at} title={new Date(e.created_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" })}>
+                {relativeTime(e.created_at, now)}
+              </time>
+              {e.actor_id && nameOf(e.actor_id) ? ` · ${nameOf(e.actor_id)}` : ""}
+            </p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** While Claude writes: the seven headings as skeleton lines, with honest elapsed seconds (no fake per-section progress). */
+function GeneratingBody({ since }: { since: string }) {
+  return (
+    <div role="status" aria-live="polite" className="px-6 py-10 sm:px-16">
+      <p className="text-[13px] font-semibold text-primary">
+        <span aria-hidden="true" className="mr-2 inline-block size-[7px] animate-pulse-dot rounded-full bg-primary align-middle" />
+        Claude is writing the draft · <SinceSeconds since={since} />
+      </p>
+      <p className="mt-1 text-[13px] text-faint">Usually under a minute. This page updates by itself; you can leave and come back.</p>
+      <div className="mt-8 flex flex-col gap-9" aria-hidden="true">
+        {DOCUMENT_LAYOUT.map((s) => (
+          <div key={s.number} className="flex flex-col gap-2.5">
+            <span className="text-[12px] font-semibold text-faint">{s.number}</span>
+            <span className="font-serif text-[22px] text-line-strong">{s.title}</span>
+            <Skeleton className="h-3.5 w-full" />
+            <Skeleton className="h-3.5 w-11/12" />
+            <Skeleton className="h-3.5 w-3/5" />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
