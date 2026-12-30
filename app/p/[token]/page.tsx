@@ -6,16 +6,14 @@ import { Suspense } from "react";
 import { MarkdownView } from "@/components/proposal/markdown-view";
 import { ApprovalSeal } from "@/components/ui/approval-seal";
 import { buttonClasses } from "@/components/ui/button";
-import { Rings } from "@/components/ui/rings";
+import { BrandMark, DownloadIcon } from "@/components/ui/icons";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/cn";
 import { logEvent } from "@/lib/events";
 import { loadClientView, recordClientView } from "@/lib/proposal/client-view";
 import { formatCallDate } from "@/lib/proposal/placeholders";
 import { DOCUMENT_LAYOUT, type SectionKey } from "@/lib/proposal/sections";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { VARIANT_ORDER } from "@/lib/ui/tokens";
 
 // The one public page (CLAUDE.md rule 3): read-only, reached by an unguessable token.
 // Never indexed, never shows anything for a wrong, revoked or expired link (E32, E33, E45).
@@ -27,13 +25,6 @@ export const metadata: Metadata = {
 
 type Params = Promise<{ token: string }>;
 
-const NUMBER_CLASSES = {
-  blue: "bg-v-blue text-v-blue-ink",
-  sun: "bg-v-sun text-v-sun-ink",
-  mint: "bg-v-mint text-v-mint-ink",
-  lilac: "bg-v-lilac text-v-lilac-ink",
-} as const;
-
 export default function ClientProposalPage({ params }: { params: Params }) {
   return (
     <Suspense fallback={<ClientSkeleton />}>
@@ -44,7 +35,7 @@ export default function ClientProposalPage({ params }: { params: Params }) {
 
 function ClientSkeleton() {
   return (
-    <div role="status" aria-label="Loading your proposal" className="mx-auto flex w-full max-w-[760px] flex-col gap-5 px-5 py-16">
+    <div role="status" aria-label="Loading your proposal" className="mx-auto flex w-full max-w-[860px] flex-col gap-5 px-5 py-16 sm:px-8">
       <Skeleton className="h-6 w-32" />
       <Skeleton className="h-12 w-3/4" />
       <Skeleton className="h-4 w-1/2" />
@@ -57,8 +48,10 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
   return (
     <main className="flex flex-1 items-center justify-center px-5 py-20">
       <div className="max-w-md text-center">
-        <p className="font-display text-lg font-extrabold text-primary">Koya Talent</p>
-        <h1 className="mt-4 font-display text-2xl font-semibold text-ink">{title}</h1>
+        <p className="inline-flex items-center gap-2 text-[15px] font-bold text-ink">
+          <BrandMark className="text-primary" /> Koya Talent
+        </p>
+        <h1 className="mt-5 font-serif text-[28px] font-medium text-ink">{title}</h1>
         <div className="mt-2 text-soft">{children}</div>
       </div>
     </main>
@@ -103,61 +96,73 @@ async function ClientProposal({ params }: { params: Params }) {
   });
 
   return (
-    <div className="flex min-h-full flex-1 flex-col bg-surface">
-      <header className="relative overflow-hidden bg-tint">
-        <Rings className="pointer-events-none absolute -top-24 -right-24 size-80 text-primary/25" dashedClassName="text-primary/25" />
-        <div className="relative mx-auto flex max-w-[760px] flex-col gap-6 px-5 pt-10 pb-12 sm:px-8 sm:pt-14">
-          <p className="font-display text-lg font-extrabold tracking-tight text-primary">Koya Talent</p>
-          <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="text-[15px] font-semibold text-soft">Proposal for</p>
-              <h1 className="font-display text-4xl leading-tight font-extrabold text-ink sm:text-5xl">{p.client_name}</h1>
-              <p className="mt-1 text-lg text-soft">{p.company_name}</p>
-              <p className="mt-4 text-[15px] text-soft">
-                Prepared by <span className="font-semibold text-ink">{p.salesperson_name}</span> · Date: {formatCallDate(p.date_of_call)}
-              </p>
-            </div>
-            {p.approved_at && <ApprovalSeal date={formatCallDate(p.approved_at.slice(0, 10))} />}
-          </div>
-          <a href={`/p/${token}/pdf`} className={cn(buttonClasses({ variant: "primary" }), "w-fit")} download>
-            Download PDF
+    <div className="flex min-h-full flex-1 flex-col bg-page">
+      <header className="border-b border-line bg-surface">
+        <div className="mx-auto flex max-w-[860px] items-center justify-between gap-4 px-5 py-3 sm:px-8">
+          <span className="flex items-center gap-2.5 text-[15px] font-bold text-ink">
+            <BrandMark className="text-primary" /> Koya Talent
+          </span>
+          <a href={`/p/${token}/pdf`} className={buttonClasses({ variant: "secondary" })} download>
+            <DownloadIcon /> Download PDF
           </a>
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-[760px] flex-col gap-12 px-5 py-12 sm:px-8">
-        {DOCUMENT_LAYOUT.map((section, i) => (
-          <section key={section.number} aria-labelledby={`s${section.number}`} className="flex flex-col gap-4">
-            <div className="flex items-center gap-3">
-              <span className={cn("tabular grid size-10 shrink-0 place-items-center rounded-control font-display text-lg font-extrabold", NUMBER_CLASSES[VARIANT_ORDER[i % VARIANT_ORDER.length]])}>
-                {section.number}
-              </span>
-              <h2 id={`s${section.number}`} className="font-display text-2xl font-semibold text-ink">
+      <main className="mx-auto w-full max-w-[860px] px-3 py-8 sm:px-8 sm:py-12">
+        <article aria-label={`Proposal for ${p.company_name}`} className="animate-fade-in overflow-hidden rounded-doc border border-line bg-paper shadow-doc">
+          <header className="relative border-b border-line px-6 pt-12 pb-10 sm:px-16 sm:pt-16">
+            {p.approved_at && <ApprovalSeal date={formatCallDate(p.approved_at.slice(0, 10))} className="absolute top-6 right-5 size-24 sm:top-20 sm:right-14 sm:size-28" />}
+            <p className="text-[11px] font-bold tracking-[0.16em] text-primary">KOYA TALENT</p>
+            <p className="mt-10 text-[13px] text-faint">Proposal for</p>
+            <h1 className="mt-1 pr-24 font-serif text-[38px] leading-[1.05] font-medium tracking-[-0.015em] text-ink sm:pr-32 sm:text-[48px]">{p.client_name}</h1>
+            <p className="mt-1 font-serif text-xl text-soft">{p.company_name}</p>
+            <dl className="mt-8 flex flex-wrap gap-x-8 gap-y-3 text-[13px] text-faint">
+              <div>
+                <dt>Prepared by</dt>
+                <dd className="text-[14px] font-semibold text-ink">{p.salesperson_name}, Koya Talent</dd>
+              </div>
+              <div>
+                <dt>Date</dt>
+                <dd className="text-[14px] font-semibold text-ink">{formatCallDate(p.date_of_call)}</dd>
+              </div>
+              {p.expires_at && (
+                <div>
+                  <dt>Valid until</dt>
+                  <dd className="text-[14px] font-semibold text-ink">{formatCallDate(p.expires_at.slice(0, 10))}</dd>
+                </div>
+              )}
+            </dl>
+          </header>
+
+          {DOCUMENT_LAYOUT.map((section) => (
+            <section key={section.number} aria-labelledby={`s${section.number}`} className="border-t border-line px-6 py-9 first-of-type:border-t-0 sm:px-16">
+              <p className="text-[12px] font-semibold text-faint">{section.number}</p>
+              <h2 id={`s${section.number}`} className="mt-1 mb-4 font-serif text-[27px] leading-tight font-medium tracking-[-0.01em] text-ink">
                 {section.title}
               </h2>
-            </div>
-            {section.parts.map((part) => (
-              <div key={part.key} className="flex flex-col gap-3">
-                {part.subheading && <h3 className="font-display text-lg font-semibold text-ink">{part.subheading}</h3>}
-                <MarkdownView source={byKey.get(part.key as SectionKey) ?? ""} large />
+              <div className="flex flex-col gap-6">
+                {section.parts.map((part) => (
+                  <div key={part.key} className="flex flex-col gap-3">
+                    {part.subheading && <h3 className="font-serif text-[21px] font-medium text-ink">{part.subheading}</h3>}
+                    <MarkdownView source={byKey.get(part.key as SectionKey) ?? ""} document />
+                  </div>
+                ))}
               </div>
-            ))}
-          </section>
-        ))}
+            </section>
+          ))}
 
-        <div className="border-t border-line pt-8 text-[17px] text-soft">
-          <p>Warm regards,</p>
-          <p className="mt-3 font-semibold text-ink">{p.salesperson_name}</p>
-          <p>Koya Talent</p>
+          <footer className="border-t border-line px-6 py-9 font-serif text-[17.5px] text-soft sm:px-16">
+            <p>Warm regards,</p>
+            <p className="mt-3 font-semibold text-ink">{p.salesperson_name}</p>
+            <p>Koya Talent</p>
+          </footer>
+        </article>
+
+        <div className="mt-8 flex flex-col items-start gap-1 rounded-panel bg-primary px-6 py-6 text-white sm:px-8">
+          <p className="font-serif text-xl">Questions about this proposal?</p>
+          <p className="text-on-primary-faint">Reply to the email from {p.salesperson_name} and we will get back to you.</p>
         </div>
       </main>
-
-      <footer className="bg-primary text-white">
-        <div className="mx-auto flex max-w-[760px] flex-col gap-1 px-5 py-8 sm:px-8">
-          <p className="font-display text-lg font-semibold">Questions about this proposal?</p>
-          <p className="text-white/90">Reply to the email from {p.salesperson_name} and we will get back to you.</p>
-        </div>
-      </footer>
     </div>
   );
 }

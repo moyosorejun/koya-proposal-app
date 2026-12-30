@@ -15,36 +15,42 @@ export type PdfInput = {
   sections: Record<SectionKey, string>;
 };
 
-const INK = "#0E1A3D";
-const SOFT = "#4A5578";
-const PRIMARY = "#2648E8";
-const TINT = "#EDF1FF";
-const LINE = "#E4E7F0";
-const SUN_TINT = "#FFF4DE";
-const SUN_INK = "#7A4E00";
+// Koya Studio colours (D45). Headings and body are set in Times, the PDF's built-in serif,
+// to match the Newsreader document on screen without shipping font files.
+const INK = "#16222B";
+const SOFT = "#4F5D67";
+const FAINT = "#5F6B74";
+const PRIMARY = "#0D4651";
+const PAPER = "#FDFCF7";
+const LINE = "#E7E9EB";
+const SUN_TINT = "#FBF4E6";
+const SUN_INK = "#8F5D14";
 
 const styles = StyleSheet.create({
-  page: { paddingTop: 0, paddingBottom: 56, paddingHorizontal: 0, fontFamily: "Helvetica", fontSize: 10.5, color: INK, lineHeight: 1.55 },
-  cover: { backgroundColor: TINT, paddingHorizontal: 56, paddingTop: 48, paddingBottom: 32, marginBottom: 28 },
-  brand: { fontFamily: "Helvetica-Bold", fontSize: 11, color: PRIMARY, letterSpacing: 0.5 },
-  kicker: { marginTop: 28, fontSize: 10, color: SOFT },
-  title: { fontFamily: "Helvetica-Bold", fontSize: 26, color: INK, marginTop: 4, lineHeight: 1.2 },
-  meta: { marginTop: 14, fontSize: 10, color: SOFT },
-  approved: { marginTop: 10, fontSize: 9, color: PRIMARY, fontFamily: "Helvetica-Bold" },
+  // No page-wide lineHeight: in react-pdf it hides the fixed footer, so paragraphs and list items set a fixed 18pt (about 1.55 times 11.5pt). A unitless value on them compounds through nested text.
+  page: { paddingTop: 48, paddingBottom: 56, paddingHorizontal: 0, fontFamily: "Times-Roman", fontSize: 11.5, color: "#25323B" },
+  // The cover bleeds to the top edge of page 1; later pages keep a 48pt top margin.
+  cover: { backgroundColor: PAPER, marginTop: -48, paddingHorizontal: 56, paddingTop: 52, paddingBottom: 34, marginBottom: 26, borderBottomWidth: 1, borderBottomColor: LINE },
+  brand: { fontFamily: "Helvetica-Bold", fontSize: 8.5, color: PRIMARY, letterSpacing: 1.8 },
+  kicker: { marginTop: 30, fontFamily: "Helvetica", fontSize: 9.5, color: FAINT },
+  title: { fontFamily: "Times-Roman", fontSize: 30, color: INK, marginTop: 4, lineHeight: 1.1 },
+  company: { fontFamily: "Times-Roman", fontSize: 15, color: SOFT, marginTop: 3 },
+  meta: { marginTop: 18, fontFamily: "Helvetica", fontSize: 9, color: FAINT },
+  approved: { marginTop: 8, fontFamily: "Helvetica-Bold", fontSize: 9, color: PRIMARY },
   body: { paddingHorizontal: 56 },
   section: { marginBottom: 18 },
-  sectionHead: { flexDirection: "row", alignItems: "center", marginBottom: 8 },
-  number: { width: 20, height: 20, borderRadius: 5, backgroundColor: TINT, color: PRIMARY, fontFamily: "Helvetica-Bold", fontSize: 10, textAlign: "center", paddingTop: 4, marginRight: 8 },
-  h2: { fontFamily: "Helvetica-Bold", fontSize: 14, color: INK },
-  h3: { fontFamily: "Helvetica-Bold", fontSize: 11.5, color: INK, marginTop: 6, marginBottom: 4 },
-  p: { marginBottom: 6 },
+  sectionHead: { marginBottom: 8 },
+  number: { fontFamily: "Helvetica-Bold", fontSize: 8.5, color: FAINT, marginBottom: 2 },
+  h2: { fontFamily: "Times-Roman", fontSize: 18, color: INK },
+  h3: { fontFamily: "Times-Bold", fontSize: 12.5, color: INK, marginTop: 6, marginBottom: 4 },
+  p: { marginBottom: 6, lineHeight: "18pt" },
   li: { flexDirection: "row", marginBottom: 3 },
-  bullet: { width: 14, color: PRIMARY },
-  liText: { flex: 1 },
-  gap: { backgroundColor: SUN_TINT, color: SUN_INK, fontFamily: "Helvetica-Bold" },
-  bold: { fontFamily: "Helvetica-Bold" },
+  bullet: { width: 14, color: PRIMARY, lineHeight: "18pt" },
+  liText: { flex: 1, lineHeight: "18pt" },
+  gap: { backgroundColor: SUN_TINT, color: SUN_INK, fontFamily: "Helvetica-Bold", fontSize: 10 },
+  bold: { fontFamily: "Times-Bold", color: INK },
   signature: { marginTop: 10, paddingTop: 14, borderTopWidth: 1, borderTopColor: LINE },
-  footer: { position: "absolute", bottom: 24, left: 56, right: 56, fontSize: 8.5, color: SOFT, flexDirection: "row", justifyContent: "space-between" },
+  footer: { position: "absolute", bottom: 24, left: 56, right: 56, fontFamily: "Helvetica", fontSize: 8, color: FAINT },
 });
 
 function Inlines({ inlines }: { inlines: Inline[] }) {
@@ -106,11 +112,17 @@ export function ProposalDocument(input: PdfInput) {
   return (
     <Document title={`Proposal for ${input.companyName}`} author="Koya Talent" creator="Koya Proposals">
       <Page size="A4" style={styles.page}>
+        {/* The footer comes first so react-pdf repeats it on every page (fixed). */}
+        <Text
+          style={styles.footer}
+          fixed
+          render={({ pageNumber, totalPages }) => `Koya Talent · Proposal for ${input.companyName} · Page ${pageNumber} of ${totalPages}`}
+        />
         <View style={styles.cover}>
           <Text style={styles.brand}>KOYA TALENT</Text>
           <Text style={styles.kicker}>Proposal for</Text>
           <Text style={styles.title}>{input.clientName}</Text>
-          <Text style={{ fontSize: 13, color: SOFT, marginTop: 2 }}>{input.companyName}</Text>
+          <Text style={styles.company}>{input.companyName}</Text>
           <Text style={styles.meta}>
             Prepared by {input.salespersonName} · Date: {input.callDate}
           </Text>
@@ -119,14 +131,20 @@ export function ProposalDocument(input: PdfInput) {
 
         <View style={styles.body}>
           {DOCUMENT_LAYOUT.map((section) => (
-            <View key={section.number} style={styles.section}>
-              <View style={styles.sectionHead} wrap={false}>
+            // A short section is kept whole on one page; a long one may break, but never right after its heading.
+            <View key={section.number} style={styles.section} wrap={section.parts.reduce((n, part) => n + (input.sections[part.key] ?? "").length, 0) > 900}>
+              {/* minPresenceAhead: never leave a heading alone at the bottom of a page. */}
+              <View style={styles.sectionHead} wrap={false} minPresenceAhead={70}>
                 <Text style={styles.number}>{section.number}</Text>
                 <Text style={styles.h2}>{section.title}</Text>
               </View>
               {section.parts.map((part) => (
                 <View key={part.key}>
-                  {part.subheading && <Text style={styles.h3}>{part.subheading}</Text>}
+                  {part.subheading && (
+                    <Text style={styles.h3} minPresenceAhead={40}>
+                      {part.subheading}
+                    </Text>
+                  )}
                   <Body markdown={input.sections[part.key] ?? ""} />
                 </View>
               ))}
@@ -135,15 +153,11 @@ export function ProposalDocument(input: PdfInput) {
 
           <View style={styles.signature} wrap={false}>
             <Text>Warm regards,</Text>
-            <Text style={{ marginTop: 10, fontFamily: "Helvetica-Bold" }}>{input.salespersonName}</Text>
+            <Text style={{ marginTop: 10, fontFamily: "Times-Bold", color: INK }}>{input.salespersonName}</Text>
             <Text style={{ color: SOFT }}>Koya Talent</Text>
           </View>
         </View>
 
-        <View style={styles.footer} fixed>
-          <Text>Koya Talent · Proposal for {input.companyName}</Text>
-          <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
-        </View>
       </Page>
     </Document>
   );

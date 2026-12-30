@@ -34,7 +34,7 @@ export function LoginForm() {
 
       {state.error && <Alert>{state.error}</Alert>}
 
-      <Button type="submit" fullWidth pending={pending} pendingLabel="Signing in...">
+      <Button type="submit" fullWidth className="h-10" pending={pending} pendingLabel="Signing in...">
         Sign in
       </Button>
     </form>
