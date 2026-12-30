@@ -1,6 +1,6 @@
 # Design build plan: Koya Studio in the real app (before Phase 3)
 
-Status: **plan, waiting for Mo's approval.** The look is fixed by `docs/design/koya-studio-mockup.html` (v3, D45 plus Mo's 30 Dec feedback). This plan builds it into the app as an upgrade, not a reskin: the motion, the user flow and the states as well as the colours.
+Status: **built 31 Dec (commits 04b6cde to bcadb3e), not pushed; waiting for Mo's click-through.** Signed-in screenshots wait for the E2E logins in `.env.local`. The look is fixed by `docs/design/koya-studio-mockup.html` (v3, D45 plus Mo's 30 Dec feedback). This plan builds it into the app as an upgrade, not a reskin: the motion, the user flow and the states as well as the colours.
 
 ## What v3 is
 
@@ -58,7 +58,7 @@ Status: **plan, waiting for Mo's approval.** The look is fixed by `docs/design/k
 | Intake | `app/(app)/proposals/new/intake-form.tsx` (3 steps, hints, examples), `lib/intake.ts` (example text next to the labels) |
 | Login | `app/login/page.tsx` (ink panel with gliding covers, using sample company names on login because no client data may show before sign-in) |
 | Client page and PDF | `app/p/[token]/page.tsx` (same serif document and seal), `lib/pdf/proposal-pdf.tsx` (serif headings, same colours) |
-| Kit and docs | `app/(app)/ui-kit/page.tsx` (every new part in every state), `docs/08-ui-ux.md` (Koya Studio section replaces Ocean), `docs/decisions.md` (D48 to D50), fix log as needed |
+| Kit and docs | `app/(app)/ui-kit/page.tsx` (every new part in every state), `docs/08-ui-ux.md` (Koya Studio section replaces Ocean), `docs/decisions.md` (D48 to D51), fix log as needed |
 
 No database change: the figures, strip and "changed since" all read existing tables.
 

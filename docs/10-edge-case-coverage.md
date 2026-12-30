@@ -18,6 +18,8 @@ How many edge cases are we truly solving? This table is the honest answer. It is
 
 As of 29 Dec (night): Phase 2 built. 6 of its 16 rows fully Tested, 8 proved by a live service run or unit tests and waiting for Mo's UI check, 2 Built only (E23 approver-owns-it case, E24). Live run = the real service code against the real database, Claude and Gmail, run once on 29 Dec (proposal "Lumen Health (live test)", 1 Claude call, $0.024, 1 email to koyaops+client@gmail.com). It is not a UI click-through: sign-in as a demo user was not available overnight, so the UI part of these rows is for Mo.
 
+As of 31 Dec: the Koya Studio design pass closes no rows and must not break any; counts unchanged. All 303 unit tests pass. New unit tests cover the dashboard figures and waiting strip per role, the dashes for all 9 statuses, "changed since", the intake step checks (same zod rules as the server) and colour contrast.
+
 Earlier: Phase 1 is done. All three of its rows are Tested. Second migration run in Supabase and verified (18 of 18 OK). Phase 1b (UI foundation) closes no rows; counts unchanged.
 
 ## The table

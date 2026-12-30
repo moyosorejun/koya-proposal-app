@@ -4,6 +4,8 @@ The interface is graded as much as the logic: the app link is opened by the grad
 
 **Rule:** functionality is never "done" with an unstyled screen. From Phase 1b on, every screen a phase touches is built in this design, with its loading, empty, error and disabled states.
 
+> **31 Dec: Koya Studio is built (D45, D48 to D51).** The source of truth for the look is `docs/design/koya-studio-mockup.html` (v3 in teal) and the tokens in `app/globals.css` and `lib/ui/tokens.ts`. The admin-only `/ui-kit` page shows every part in every state. The Ocean sections below are kept for history only.
+>
 > **30 Dec update (D40, D45):** the look below ("Ocean") is being replaced by **Koya Studio**, signed off by Mo as `docs/design/koya-studio-mockup.html` (v2.1). Where they differ, the mockup wins: ink on white with one brand teal, status as a dot plus a word, a serif (Newsreader) for the proposal document and Hanken Grotesk for the tool, a soft paper tint on the document, a left sidebar, figures as softly tinted cards, roles beside every name, gliding proposal covers on login and dashboard. The states rules in this document (loading, empty, error, disabled) still apply.
 
 ## Direction: "Ocean", friendly and polished (approved by Mo, 29 Dec)
