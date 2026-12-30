@@ -67,28 +67,33 @@ svg.lucide{width:16px;height:16px;stroke-width:1.75}
 .head h1{font-family:var(--serif);font-weight:500;font-size:34px;letter-spacing:-.015em;line-height:1.1}
 .head p{color:var(--soft);margin-top:6px}
 .head p b{color:var(--ink)}
-.figures{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--hair);border-radius:10px;background:var(--white);margin-bottom:36px}
-.fig{padding:18px 22px;border-left:1px solid var(--hair)}
-.fig:first-child{border-left:0}
+.figures{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:36px}
+.fig{padding:18px 20px;border-radius:10px;background:var(--tint);border:1px solid var(--edge)}
+.fig .ic{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--white);color:var(--accent);margin-bottom:12px;box-shadow:0 0 0 1px var(--edge)}
+.fig .v{color:var(--accent-ink)}
+.f-teal{--tint:#EAF3F4;--edge:#D3E5E7;--accent:#0D4651;--accent-ink:#0D4651}.f-amber{--tint:#FBF4E6;--edge:#F0E0BF;--accent:#B7791F;--accent-ink:#8F5D14}.f-green{--tint:#EBF5EF;--edge:#D2E8DB;--accent:#2F7D5B;--accent-ink:#24654A}.f-blue{--tint:#ECF2FA;--edge:#D5E2F3;--accent:#3B6FB6;--accent-ink:#2D5894}
 .fig .k{font-size:13px;color:var(--soft);font-weight:500}
 .fig .v{font-size:30px;font-weight:600;letter-spacing:-.02em;margin-top:2px}
 .fig .d{font-size:12.5px;color:var(--faint);margin-top:2px}
-.fig.attn .v{color:var(--amber)}
 .toolbar{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--hair);margin-bottom:4px;gap:16px}
 .tabs{display:flex;gap:22px;overflow-x:auto}
 .tabs a{padding:10px 0 12px;color:var(--soft);font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
-.tabs a.on{color:var(--ink);font-weight:600;border-color:var(--ink)}
+.tabs a.on{color:var(--teal);font-weight:600;border-color:var(--teal)}
+.tabs a.on i{color:var(--teal)}
 .tabs a i{font-style:normal;color:var(--faint);font-weight:500;margin-left:5px}
 .search{display:flex;align-items:center;gap:8px;color:var(--faint);font-size:13.5px;padding:6px 10px;border:1px solid var(--hair);border-radius:7px;background:var(--white);width:220px;flex:none}
 table{width:100%;border-collapse:collapse}
 th{text-align:left;font-size:12px;font-weight:600;color:var(--faint);padding:12px 12px;border-bottom:1px solid var(--hair)}
 td{padding:14px 12px;border-bottom:1px solid var(--hair);vertical-align:middle}
 tbody tr{cursor:pointer;transition:background .12s}
-tbody tr:hover{background:var(--white)}
+tbody tr:hover{background:#F2F7F7}
+tbody tr:hover td:first-child{box-shadow:inset 3px 0 0 var(--teal)}
 td .t{font-weight:600}
 td .s{font-size:13px;color:var(--faint);margin-top:1px}
 td.r,th.r{text-align:right}
-.owner{display:flex;align-items:center;gap:9px;white-space:nowrap}
+.owner{display:flex;align-items:center;gap:9px;white-space:nowrap;line-height:1.25}
+.owner small{display:block;font-size:12px;color:var(--faint)}
+.initials.sp{background:#EAF3F4;border-color:#D3E5E7;color:var(--teal)}.initials.ap{background:#F1EEF9;border-color:#E0DAF2;color:#5A4A9C}
 .owner .initials{width:24px;height:24px;font-size:10px}
 .attn-text{color:var(--amber)!important;font-weight:600}
 .covers-block{margin-top:56px}
@@ -114,7 +119,17 @@ td.r,th.r{text-align:right}
 .bar .who b{color:var(--ink);font-weight:600}
 .bar .who + .btn{margin-left:0}
 .bar .spacer{margin-left:auto}
-.ed{display:grid;grid-template-columns:170px minmax(0,720px) 300px;justify-content:center;gap:36px;padding:32px 28px 80px}
+.ed{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,740px) minmax(0,1fr);gap:40px;padding:32px 28px 80px}
+.ed .doc{grid-column:2}
+.ed .rail{grid-column:3;max-width:300px}
+.toc{position:relative}
+.toc-menu{position:absolute;top:44px;left:0;width:250px;background:var(--white);border:1px solid var(--hair-2);border-radius:10px;box-shadow:0 12px 32px -12px rgba(22,34,43,.25);padding:8px;display:none;z-index:10}
+.toc.open .toc-menu{display:block}
+.toc-menu a{display:flex;align-items:baseline;gap:8px;padding:6px 8px;border-radius:6px;color:var(--soft);font-size:13.5px}
+.toc-menu a:hover{background:var(--hover);color:var(--ink)}
+.toc-menu a .num{font-size:12px;color:var(--faint);width:12px}
+.toc-menu a.sub{padding-left:28px}
+.toc-menu a .chg{margin-left:auto;width:6px;height:6px;border-radius:50%;background:var(--amber);align-self:center}
 .outline{position:sticky;top:76px;align-self:start;font-size:13.5px}
 .outline .h{font-size:12px;font-weight:600;color:var(--faint);margin:0 0 8px 8px}
 .outline a{display:flex;align-items:baseline;gap:8px;padding:5px 8px;border-radius:5px;color:var(--soft)}
@@ -184,8 +199,8 @@ mark{background:var(--mark);color:inherit;padding:0 2px;border-radius:2px}
 .input{height:40px;border:1px solid #8E99A2;border-radius:7px;padding:0 12px;font:inherit;background:#fff}
 .input:focus{outline:2px solid var(--teal);outline-offset:1px;border-color:var(--teal)}
 
-@media (max-width:1280px){.ed{grid-template-columns:minmax(0,720px) 280px;gap:28px}.outline{display:none}}
-@media (max-width:1100px){.figures{grid-template-columns:repeat(2,1fr)}.fig:nth-child(3){border-left:0}.fig:nth-child(n+3){border-top:1px solid var(--hair)}.bar .who{display:none}.bar .spacer-sm{margin-left:auto}.ed{grid-template-columns:minmax(0,1fr)}.rail{position:static}}
+@media (max-width:1640px){.ed{grid-template-columns:minmax(0,740px) 290px;justify-content:center;gap:36px}.ed .doc{grid-column:1}.ed .rail{grid-column:2;max-width:none}}
+@media (max-width:1100px){.figures{grid-template-columns:repeat(2,1fr)}.bar .who{display:none}.bar .spacer-sm{margin-left:auto}.ed{grid-template-columns:minmax(0,1fr)}.ed .rail{grid-column:1;max-width:none;position:static}}
 @media (max-width:860px){.app{grid-template-columns:1fr}.side{display:none}.page{padding:24px 20px}.login{grid-template-columns:1fr}.login-art{display:none}td:nth-child(3),th:nth-child(3){display:none}.doc-cover,.sec{padding-left:28px;padding-right:28px}.search{display:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.fade{opacity:1}}
 </style>
@@ -224,10 +239,10 @@ mark{background:var(--mark);color:inherit;padding:0 2px;border-radius:2px}
       </div>
 
       <div class="figures fade" style="animation-delay:.05s">
-        <div class="fig"><div class="k">In progress</div><div class="v tabular">6</div><div class="d">2 started this week</div></div>
-        <div class="fig attn"><div class="k">Awaiting approval</div><div class="v tabular">2</div><div class="d">Oldest 4 h</div></div>
-        <div class="fig"><div class="k">Sent this month</div><div class="v tabular">9</div><div class="d">£48,000 in proposals</div></div>
-        <div class="fig"><div class="k">Opened by client</div><div class="v tabular">7 of 9</div><div class="d">Median 2 h to open</div></div>
+        <div class="fig f-teal"><div class="ic"><i data-lucide="pen-line"></i></div><div class="k">In progress</div><div class="v tabular">6</div><div class="d">2 started this week</div></div>
+        <div class="fig f-amber"><div class="ic"><i data-lucide="stamp"></i></div><div class="k">Awaiting approval</div><div class="v tabular">2</div><div class="d">Oldest 4 h</div></div>
+        <div class="fig f-blue"><div class="ic"><i data-lucide="send"></i></div><div class="k">Sent this month</div><div class="v tabular">9</div><div class="d">£48,000 in proposals</div></div>
+        <div class="fig f-green"><div class="ic"><i data-lucide="eye"></i></div><div class="k">Opened by client</div><div class="v tabular">7 of 9</div><div class="d">Median 2 h to open</div></div>
       </div>
 
       <div class="toolbar fade" style="animation-delay:.1s">
@@ -238,12 +253,12 @@ mark{background:var(--mark);color:inherit;padding:0 2px;border-radius:2px}
       <table class="fade" style="animation-delay:.15s">
         <thead><tr><th>Client</th><th>Status</th><th>Owner</th><th class="r">Updated</th></tr></thead>
         <tbody>
-          <tr><td><div class="t">Koya Operations</div><div class="s">Mr Junaid</div></td><td><span class="status s-pending">Awaiting approval</span><div class="s">Resubmitted after changes</div></td><td><div class="owner"><span class="initials">JE</span>Jordan Ellis</div></td><td class="r faint tabular">12 min ago</td></tr>
-          <tr><td><div class="t">Atlas Fintech</div><div class="s">Tom Reyes</div></td><td><span class="status s-draft s-generating">Generating draft</span><div class="s">12 seconds</div></td><td><div class="owner"><span class="initials">JE</span>Jordan Ellis</div></td><td class="r faint tabular">Just now</td></tr>
-          <tr><td><div class="t">Northwind Logistics</div><div class="s">Priya Shah</div></td><td><span class="status s-changes">Changes requested</span><div class="s attn-text">1 gap to fill</div></td><td><div class="owner"><span class="initials">MJ</span>Mo Junaid</div></td><td class="r faint tabular">2 h ago</td></tr>
-          <tr><td><div class="t">Harbour Hotels</div><div class="s">Leah Kim</div></td><td><span class="status s-approved">Approved</span><div class="s">Ready to send</div></td><td><div class="owner"><span class="initials">MJ</span>Mo Junaid</div></td><td class="r faint tabular">Today, 09:12</td></tr>
-          <tr><td><div class="t">Lumen Health</div><div class="s">Amara Okafor</div></td><td><span class="status s-sent">Sent</span><div class="s">Opened 4 times</div></td><td><div class="owner"><span class="initials">JE</span>Jordan Ellis</div></td><td class="r faint tabular">Yesterday</td></tr>
-          <tr><td><div class="t">Meridian Labs</div><div class="s">Dr Chen</div></td><td><span class="status s-review">In review</span><div class="s">No gaps</div></td><td><div class="owner"><span class="initials">JE</span>Jordan Ellis</div></td><td class="r faint tabular">Mon</td></tr>
+          <tr><td><div class="t">Koya Operations</div><div class="s">Mr Junaid</div></td><td><span class="status s-pending">Awaiting approval</span><div class="s">Resubmitted after changes</div></td><td><div class="owner"><span class="initials sp">JE</span><div>Jordan Ellis<small>Salesperson</small></div></div></td><td class="r faint tabular">12 min ago</td></tr>
+          <tr><td><div class="t">Atlas Fintech</div><div class="s">Tom Reyes</div></td><td><span class="status s-draft s-generating">Generating draft</span><div class="s">12 seconds</div></td><td><div class="owner"><span class="initials sp">JE</span><div>Jordan Ellis<small>Salesperson</small></div></div></td><td class="r faint tabular">Just now</td></tr>
+          <tr><td><div class="t">Northwind Logistics</div><div class="s">Priya Shah</div></td><td><span class="status s-changes">Changes requested</span><div class="s attn-text">1 gap to fill</div></td><td><div class="owner"><span class="initials ap">MJ</span><div>Mo Junaid<small>Salesperson</small></div></div></td><td class="r faint tabular">2 h ago</td></tr>
+          <tr><td><div class="t">Harbour Hotels</div><div class="s">Leah Kim</div></td><td><span class="status s-approved">Approved</span><div class="s">Ready to send</div></td><td><div class="owner"><span class="initials ap">MJ</span><div>Mo Junaid<small>Salesperson</small></div></div></td><td class="r faint tabular">Today, 09:12</td></tr>
+          <tr><td><div class="t">Lumen Health</div><div class="s">Amara Okafor</div></td><td><span class="status s-sent">Sent</span><div class="s">Opened 4 times</div></td><td><div class="owner"><span class="initials sp">JE</span><div>Jordan Ellis<small>Salesperson</small></div></div></td><td class="r faint tabular">Yesterday</td></tr>
+          <tr><td><div class="t">Meridian Labs</div><div class="s">Dr Chen</div></td><td><span class="status s-review">In review</span><div class="s">No gaps</div></td><td><div class="owner"><span class="initials sp">JE</span><div>Jordan Ellis<small>Salesperson</small></div></div></td><td class="r faint tabular">Mon</td></tr>
         </tbody>
       </table>
 
@@ -275,6 +290,18 @@ mark{background:var(--mark);color:inherit;padding:0 2px;border-radius:2px}
       <div class="bar">
         <div class="crumb"><a href="#" class="faint">Proposals</a> <i data-lucide="chevron-right"></i> <b>Koya Operations</b></div>
         <span class="status s-pending">Awaiting approval</span>
+        <div class="toc" id="toc"><button class="btn btn-quiet" onclick="this.parentElement.classList.toggle('open')"><i data-lucide="list"></i> Contents <i data-lucide="chevron-down"></i></button>
+          <div class="toc-menu">
+            <a href="#"><span class="num">1</span>Introduction</a>
+            <a href="#"><span class="num">2</span>Proposed solution</a>
+            <a class="sub" href="#">Project scope</a>
+            <a class="sub" href="#">Approach</a>
+            <a href="#"><span class="num">3</span>Deliverables</a>
+            <a href="#"><span class="num">4</span>Timeline<span class="chg"></span></a>
+            <a href="#"><span class="num">5</span>Pricing<span class="chg"></span></a>
+            <a href="#"><span class="num">6</span>Next steps</a>
+          </div>
+        </div>
         <span class="who">Reviewing as <b>Ada Okoye</b><span class="role-badge">Approver</span></span>
         <span class="spacer-sm"></span>
         <button class="btn btn-secondary"><i data-lucide="message-square"></i> Request changes</button>
@@ -282,18 +309,6 @@ mark{background:var(--mark);color:inherit;padding:0 2px;border-radius:2px}
       </div>
 
       <div class="ed">
-        <nav class="outline fade">
-          <div class="h">Contents</div>
-          <a href="#"><span class="num">1</span>Introduction</a>
-          <a href="#"><span class="num">2</span>Proposed solution</a>
-          <a class="sub" href="#">Project scope</a>
-          <a class="sub" href="#">Approach</a>
-          <a href="#"><span class="num">3</span>Deliverables</a>
-          <a class="on" href="#"><span class="num">4</span>Timeline<span class="chg" title="Changed since your comment"></span></a>
-          <a href="#"><span class="num">5</span>Pricing<span class="chg" title="Changed since your comment"></span></a>
-          <a href="#"><span class="num">6</span>Next steps</a>
-        </nav>
-
         <article class="doc fade" style="animation-delay:.05s">
           <header class="doc-cover">
             <div class="by">KOYA TALENT</div>
@@ -301,7 +316,7 @@ mark{background:var(--mark);color:inherit;padding:0 2px;border-radius:2px}
             <h1>Mr Junaid</h1>
             <div class="co">Koya Operations</div>
             <div class="meta">
-              <div>Prepared by<b>Jordan Ellis</b></div>
+              <div>Prepared by<b>Jordan Ellis, Salesperson</b></div>
               <div>Discovery call<b>29 December 2026</b></div>
               <div>Valid for<b>30 days from sending</b></div>
             </div>
@@ -337,7 +352,7 @@ mark{background:var(--mark);color:inherit;padding:0 2px;border-radius:2px}
         <aside class="rail fade" style="animation-delay:.1s">
           <div class="block review">
             <h3>Your review</h3>
-            <p><b>Jordan Ellis</b> resubmitted this 12 minutes ago, after your comment. Two sections changed. No gaps remain.</p>
+            <p><b>Jordan Ellis</b> (Salesperson) resubmitted this 12 minutes ago, after your comment. Two sections changed. No gaps remain.</p>
             <ul>
               <li><a href="#"><span class="chg"></span>Timeline</a></li>
               <li><a href="#"><span class="chg"></span>Pricing</a></li>
@@ -355,9 +370,9 @@ mark{background:var(--mark);color:inherit;padding:0 2px;border-radius:2px}
           </div>
           <div class="block thread">
             <h3>Comments</h3>
-            <div class="c"><div class="h"><span class="initials">AO</span><b>Ada Okoye</b><span>1 h ago</span></div><div class="on">on Pricing</div><p>Our standard fee for operations roles is 15%, not 18%. Make clear the replacement applies once per role.</p></div>
-            <div class="c"><div class="h"><span class="initials">AO</span><b>Ada Okoye</b><span>1 h ago</span></div><div class="on">on Timeline</div><p>Start on 18 January, offers accepted by mid-March.</p></div>
-            <div class="c"><div class="h"><span class="initials">JE</span><b>Jordan Ellis</b><span>12 min ago</span></div><p>Both updated.</p></div>
+            <div class="c"><div class="h"><span class="initials">AO</span><b>Ada Okoye</b><span>Approver · 1 h ago</span></div><div class="on">on Pricing</div><p>Our standard fee for operations roles is 15%, not 18%. Make clear the replacement applies once per role.</p></div>
+            <div class="c"><div class="h"><span class="initials">AO</span><b>Ada Okoye</b><span>Approver · 1 h ago</span></div><div class="on">on Timeline</div><p>Start on 18 January, offers accepted by mid-March.</p></div>
+            <div class="c"><div class="h"><span class="initials">JE</span><b>Jordan Ellis</b><span>Salesperson · 12 min ago</span></div><p>Both updated.</p></div>
           </div>
           <div class="block">
             <h3>Activity</h3>
