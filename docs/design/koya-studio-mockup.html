@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Koya Studio: design mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@500;600;700;800&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<style>
+/* Mockup only (design-pass-plan.md, step 0). Not app code. */
+:root{
+  --navy:#062B3B; --navy-2:#0A3B50; --navy-3:#0F4A63;
+  --cyan:#22C7DB; --cyan-ink:#04606C; --cyan-tint:#E6F8FA;
+  --coral:#FF6B4A; --coral-tint:#FFF0EB; --coral-ink:#B33A1E;
+  --ink:#0B1F2E; --soft:#46606F; --faint:#5A6F7C;
+  --line:#E2ECF0; --page:#FFFFFF; --wash:#F5FAFB;
+  --mint:#E2F7EE; --mint-ink:#0F7A52; --sun:#FFF5D6; --sun-ink:#8A5A00; --lilac:#EFEAFF; --lilac-ink:#5B3FC4;
+  --shadow:0 1px 2px rgba(6,43,59,.06),0 8px 24px -8px rgba(6,43,59,.14);
+  --shadow-lg:0 2px 4px rgba(6,43,59,.06),0 24px 48px -16px rgba(6,43,59,.28);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Hanken Grotesk",system-ui,sans-serif;color:var(--ink);background:var(--page);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+h1,h2,h3,.display{font-family:"Funnel Display",system-ui,sans-serif;letter-spacing:-.01em}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+svg.lucide{width:18px;height:18px;stroke-width:2}
+.tabular{font-variant-numeric:tabular-nums}
+
+/* mockup switcher */
+.switch{position:fixed;z-index:50;bottom:20px;left:50%;transform:translateX(-50%);display:flex;gap:4px;padding:5px;background:rgba(6,43,59,.92);backdrop-filter:blur(8px);border-radius:999px;box-shadow:var(--shadow-lg)}
+.switch button{padding:8px 16px;border-radius:999px;color:#cfe6ec;font-weight:600;font-size:13px}
+.switch button.on{background:var(--cyan);color:var(--navy)}
+.view{display:none}.view.on{display:block}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 18px;border-radius:999px;font-weight:700;font-size:14px;transition:transform .15s,box-shadow .15s,background .15s}
+.btn:hover{transform:translateY(-1px)}
+.btn-cyan{background:var(--cyan);color:var(--navy);box-shadow:0 6px 16px -6px rgba(34,199,219,.7)}
+.btn-coral{background:#D0431F;color:#fff;box-shadow:0 6px 16px -6px rgba(255,107,74,.7)}
+
+.btn-ghost{border:1.5px solid var(--line);color:var(--ink);background:#fff}
+.btn-ghost:hover{border-color:var(--cyan)}
+.btn-dark{background:var(--navy);color:#fff}
+
+/* shapes */
+.shapes{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.shape{position:absolute;color:rgba(34,199,219,.32);animation:float 9s ease-in-out infinite}
+.shape svg{width:100%;height:100%}
+@keyframes float{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-14px) rotate(12deg)}}
+
+/* entrance */
+.rise{opacity:0;transform:translateY(14px);animation:rise .6s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes rise{to{opacity:1;transform:none}}
+
+/* marquee of covers */
+.marquee{overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+.track{display:flex;gap:18px;width:max-content;animation:glide 38s linear infinite}
+.marquee:hover .track{animation-play-state:paused}
+@keyframes glide{to{transform:translateX(-50%)}}
+.cover{width:150px;height:200px;border-radius:12px;flex:none;position:relative;overflow:hidden;box-shadow:0 12px 28px -12px rgba(0,0,0,.45);transition:transform .25s}
+.cover:hover{transform:translateY(-6px) rotate(-1deg)}
+.cover .top{height:58%;position:relative}
+.cover .bot{position:absolute;left:0;right:0;bottom:0;height:42%;background:#fff;padding:12px 12px 10px}.cover .bot b{padding-right:30px}
+.cover .bot b{display:block;font-family:"Funnel Display";font-size:13px;line-height:1.2;color:var(--ink)}
+.cover .bot span{font-size:10px;color:var(--faint)}
+.cover .mark{position:absolute;top:10px;left:12px;font-family:"Funnel Display";font-weight:800;font-size:11px;color:#fff;opacity:.95}
+.cover .seal{position:absolute;right:10px;top:-19px;width:38px;height:38px;border-radius:50%;border:1.5px dashed var(--cyan-ink);display:grid;place-items:center;font-size:7px;font-weight:800;color:var(--cyan-ink);background:#fff;transform:rotate(-10deg)}
+
+/* ---------------- LOGIN ---------------- */
+.login{display:grid;grid-template-columns:1.1fr 1fr;min-height:100vh}
+.login-art{position:relative;background:var(--navy);color:#fff;overflow:hidden;clip-path:polygon(0 0,100% 0,88% 100%,0 100%);padding:48px 56px;display:flex;flex-direction:column}
+.brand{display:flex;align-items:center;gap:10px;font-family:"Funnel Display";font-weight:800;font-size:20px}
+.brand i{width:34px;height:34px;border-radius:10px;background:var(--cyan);color:var(--navy);display:grid;place-items:center;font-style:normal;font-size:18px}
+.login-art h1{font-size:52px;line-height:1.02;font-weight:800;margin-top:auto;max-width:520px}
+.login-art h1 em{font-style:normal;color:var(--cyan)}
+.login-art p{color:#b9d6de;font-size:17px;margin:16px 0 34px;max-width:440px}
+.login-form{display:grid;place-items:center;padding:40px}
+.login-form form{width:100%;max-width:380px}
+.login-form h2{font-size:30px;font-weight:700}
+.field{display:flex;flex-direction:column;gap:6px;margin-top:18px}
+.field label{font-weight:600;font-size:14px}
+.input{height:46px;border:1.5px solid #C9D8DE;border-radius:12px;padding:0 14px;font:inherit;transition:border .15s,box-shadow .15s}
+.input:focus{outline:0;border-color:var(--cyan-ink);box-shadow:0 0 0 4px var(--cyan-tint)}
+
+/* ---------------- APP SHELL ---------------- */
+.app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}.app>*{min-width:0}
+.side{border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh;background:#fff}
+.side .brand{color:var(--navy);padding:4px 8px 18px}
+.side .btn{justify-content:center;margin-bottom:14px}
+.nav a{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:10px;color:var(--soft);font-weight:600;text-decoration:none;transition:background .15s,color .15s}
+.nav a:hover{background:var(--wash);color:var(--ink)}
+.nav a.on{background:var(--cyan-tint);color:var(--cyan-ink)}
+.nav a .count{margin-left:auto;font-size:12px;background:var(--coral);color:#fff;border-radius:999px;padding:1px 8px}
+.nav small{display:block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);padding:16px 12px 6px}
+.me{margin-top:auto;display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;border:1px solid var(--line)}
+.avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;color:#fff;flex:none}
+.me b{display:block;font-size:14px;line-height:1.2}.me span{font-size:12px;color:var(--faint)}
+
+/* ---------------- DASHBOARD ---------------- */
+.band{position:relative;background:var(--navy);color:#fff;padding:40px 48px 120px;clip-path:polygon(0 0,100% 0,100% 72%,0 100%);overflow:hidden}
+.band h1{font-size:38px;font-weight:800}
+.band p{color:#b9d6de;font-size:17px;margin-top:6px}
+.band p b{color:var(--cyan)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin:-92px 48px 0;position:relative}
+.stat{background:#fff;border-radius:18px;padding:20px;box-shadow:var(--shadow-lg);transition:transform .2s}
+.stat:hover{transform:translateY(-4px)}
+.stat .ico{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;margin-bottom:14px}
+.stat .num{font-family:"Funnel Display";font-size:34px;font-weight:800;line-height:1}
+.stat .lbl{color:var(--soft);font-weight:600;font-size:14px;margin-top:4px}
+.stat .trend{font-size:12px;font-weight:700;margin-top:10px}
+.wrap{padding:34px 48px 120px}
+.sec-h{display:flex;align-items:end;justify-content:space-between;margin-bottom:14px}
+.sec-h h2{font-size:22px}
+.tabs{display:flex;gap:6px;margin-bottom:14px}
+.tab{padding:7px 14px;border-radius:999px;font-weight:600;font-size:13px;color:var(--soft);border:1px solid var(--line);background:#fff}
+.tab.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.table{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:#fff}
+.row{display:grid;grid-template-columns:2.2fr 1.2fr 1.3fr .9fr 1.2fr 40px;align-items:center;gap:14px;padding:14px 20px;border-top:1px solid var(--line);transition:background .15s}
+.row:hover{background:var(--wash)}
+.row.head{border-top:0;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);background:var(--wash)}
+.co{display:flex;align-items:center;gap:12px}
+.logo{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-family:"Funnel Display";font-weight:800;color:#fff}
+.co b{display:block;line-height:1.2}.co span{font-size:13px;color:var(--faint)}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font-size:12.5px;font-weight:700;white-space:nowrap}
+.pill svg.lucide{width:14px;height:14px}
+.who{display:flex;align-items:center;gap:8px;font-size:14px}
+.who .avatar{width:26px;height:26px;font-size:11px}
+.gaps{font-size:13px;font-weight:700}
+.muted{color:var(--faint);font-size:13px}
+.recent{margin-top:40px;background:linear-gradient(180deg,var(--wash),#fff);border:1px solid var(--line);border-radius:22px;padding:24px 0 28px}
+.recent .sec-h{padding:0 24px}
+
+/* ---------------- EDITOR ---------------- */
+.ed{background:var(--wash);min-height:100vh}
+.actbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;padding:12px 28px;background:rgba(255,255,255,.9);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.actbar .crumb{color:var(--faint);font-size:14px;display:flex;align-items:center;gap:6px}
+.actbar .crumb b{color:var(--ink)}
+.role{display:flex;align-items:center;gap:8px;margin-left:auto;padding:6px 12px 6px 6px;border-radius:999px;background:var(--lilac);color:var(--lilac-ink);font-size:13px;font-weight:700}
+.role .avatar{width:24px;height:24px;font-size:10px}
+.ed-grid{display:grid;grid-template-columns:220px minmax(0,1fr) 330px;gap:28px;padding:28px}
+.tree{position:sticky;top:90px;align-self:start}
+.tree h4{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin:0 0 10px 10px}
+.tree a{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:9px;font-size:14px;font-weight:600;color:var(--soft);text-decoration:none}
+.tree a:hover{background:#fff}
+.tree a.on{background:#fff;color:var(--ink);box-shadow:var(--shadow)}
+.tree a .n{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-size:11px;font-weight:800;font-family:"Funnel Display"}
+.tree a.sub{padding-left:42px;font-weight:500}
+.tree .dot{width:7px;height:7px;border-radius:50%;background:var(--mint-ink);margin-left:auto}
+.paper{background:#fff;border-radius:20px;box-shadow:var(--shadow-lg);overflow:hidden}
+.paper-cover{position:relative;background:var(--navy);color:#fff;padding:40px 48px 48px;overflow:hidden}
+.paper-cover small{color:#9cc8d2;font-weight:600}
+.paper-cover h1{font-size:44px;font-weight:800;line-height:1.05;margin:4px 0}
+.paper-cover p{color:#b9d6de}
+.paper-cover .seal-big{position:absolute;right:48px;bottom:34px;width:112px;height:112px;border-radius:50%;border:2px dashed rgba(34,199,219,.8);display:grid;place-items:center;text-align:center;transform:rotate(-9deg);color:var(--cyan)}
+.paper-cover .seal-big b{font-family:"Funnel Display";font-size:13px;letter-spacing:.12em;display:block}
+.paper-cover .seal-big span{font-size:9.5px;color:#cfe6ec}
+.sect{position:relative;padding:28px 48px;border-top:1px solid var(--line);transition:background .15s}
+.sect:hover{background:#FBFEFE}
+.sect .tools{position:absolute;top:22px;right:28px;display:flex;gap:6px;opacity:0;transform:translateY(4px);transition:.18s}
+.sect:hover .tools{opacity:1;transform:none}
+.tool{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:9px;background:#fff;border:1px solid var(--line);font-size:13px;font-weight:600;box-shadow:var(--shadow)}
+.tool svg.lucide{width:15px;height:15px}
+.sect-h{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.sect-h .n{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-family:"Funnel Display";font-weight:800}
+.sect h2{font-size:22px}
+.sect h3{font-size:16px;margin:16px 0 6px}
+.sect p,.sect li{color:#2E4654;font-size:16px;line-height:1.7}
+.sect ul{padding-left:20px;margin:8px 0}.sect li::marker{color:var(--cyan-ink)}
+.changed{background:linear-gradient(transparent 60%,rgba(34,199,219,.28) 60%);font-weight:700;color:var(--ink)}
+.panel{display:flex;flex-direction:column;gap:18px;position:sticky;top:90px;align-self:start}
+.card{background:#fff;border-radius:18px;padding:20px;box-shadow:var(--shadow)}
+.card h4{font-family:"Funnel Display";font-size:16px;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.review{background:linear-gradient(135deg,var(--navy),var(--navy-3));color:#fff;position:relative;overflow:hidden}
+.review h4{color:#fff}
+.review p{color:#b9d6de;font-size:14px}
+.review .btns{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.review .btn{height:40px;flex:1;justify-content:center}
+.review .btn-ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.3)}
+.steps{list-style:none;position:relative}
+.steps li{display:flex;gap:12px;padding-bottom:16px;position:relative;font-size:14px}
+.steps li:not(:last-child)::before{content:"";position:absolute;left:11px;top:24px;bottom:2px;width:2px;background:var(--line)}
+.steps li.done:not(:last-child)::before{background:var(--cyan)}
+.steps .b{width:24px;height:24px;border-radius:50%;flex:none;display:grid;place-items:center;border:2px solid var(--line);background:#fff}
+.steps .done .b{background:var(--cyan);border-color:var(--cyan);color:var(--navy)}
+.steps .now .b{border-color:var(--coral);box-shadow:0 0 0 5px var(--coral-tint)}
+.steps .b svg.lucide{width:13px;height:13px;stroke-width:3}
+.steps b{display:block;line-height:1.2}.steps span{font-size:12.5px;color:var(--faint)}
+.thread .msg{display:flex;gap:10px;margin-top:12px}
+.thread .bubble{background:var(--wash);border-radius:4px 14px 14px 14px;padding:10px 12px;font-size:13.5px;color:#2E4654}
+.thread .meta{font-size:12px;color:var(--faint);margin-top:4px}
+.act li{display:flex;gap:10px;font-size:13.5px;padding:7px 0;list-style:none}
+.act .i{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;flex:none}
+.act .i svg.lucide{width:14px;height:14px}
+.act span{display:block;font-size:12px;color:var(--faint)}
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.rise{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+
+<div class="switch" role="tablist" aria-label="Mockup screens">
+  <button data-v="login">Login</button>
+  <button data-v="dash" class="on">Dashboard</button>
+  <button data-v="editor">Editor (approver)</button>
+</div>
+
+<!-- ============ LOGIN ============ -->
+<section class="view" id="login">
+  <div class="login">
+    <div class="login-art">
+      <div class="shapes" data-shapes></div>
+      <div class="brand rise"><i>k</i>koya.proposals</div>
+      <h1 class="rise" style="animation-delay:.1s">From discovery call to <em>signed off</em> in one afternoon.</h1>
+      <p class="rise" style="animation-delay:.2s">Claude drafts it, your team shapes it, an approver signs it, and the client gets a page worth opening.</p>
+      <div class="marquee rise" style="animation-delay:.3s"><div class="track" data-covers></div></div>
+    </div>
+    <div class="login-form">
+      <form onsubmit="return false" class="rise" style="animation-delay:.15s">
+        <h2>Welcome back</h2>
+        <p class="muted" style="font-size:15px;margin-top:4px">Sign in with your Koya Talent account.</p>
+        <div class="field"><label>Email</label><input class="input" placeholder="you@koyatalent.com"></div>
+        <div class="field"><label>Password</label><input class="input" type="password" value="password"></div>
+        <button class="btn btn-cyan" style="width:100%;justify-content:center;margin-top:24px;height:48px">Sign in <i data-lucide="arrow-right"></i></button>
+        <p class="muted" style="margin-top:18px;display:flex;gap:6px;align-items:center"><i data-lucide="shield-check" style="color:var(--mint-ink)"></i> Every step is logged and nothing reaches a client without approval.</p>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- ============ DASHBOARD ============ -->
+<section class="view on" id="dash">
+  <div class="app">
+    <aside class="side">
+      <div class="brand"><i>k</i>koya.proposals</div>
+      <button class="btn btn-coral"><i data-lucide="sparkles"></i> New proposal</button>
+      <nav class="nav">
+        <a class="on" href="#"><i data-lucide="layout-dashboard"></i> Overview</a>
+        <a href="#"><i data-lucide="files"></i> All proposals</a>
+        <a href="#"><i data-lucide="stamp"></i> Needs my approval <span class="count">2</span></a>
+        <a href="#"><i data-lucide="send"></i> Sent</a>
+        <small>Admin</small>
+        <a href="#"><i data-lucide="activity"></i> Health</a>
+      </nav>
+      <div class="me"><div class="avatar" style="background:#5B3FC4">DA</div><div><b>Demo Approver</b><span>Approver · Admin</span></div></div>
+    </aside>
+    <main>
+      <div class="band">
+        <div class="shapes" data-shapes></div>
+        <h1 class="rise">Good afternoon, Demo</h1>
+        <p class="rise" style="animation-delay:.08s"><b>2 proposals</b> are waiting for your approval. The oldest has waited 4 hours.</p>
+      </div>
+      <div class="stats">
+        <div class="stat rise" style="animation-delay:.12s"><div class="ico" style="background:var(--cyan-tint);color:var(--cyan-ink)"><i data-lucide="pen-line"></i></div><div class="num tabular">6</div><div class="lbl">In progress</div><div class="trend" style="color:var(--mint-ink)">+2 this week</div></div>
+        <div class="stat rise" style="animation-delay:.18s"><div class="ico" style="background:var(--coral-tint);color:var(--coral-ink)"><i data-lucide="stamp"></i></div><div class="num tabular">2</div><div class="lbl">Waiting on approval</div><div class="trend" style="color:var(--coral-ink)">Needs you</div></div>
+        <div class="stat rise" style="animation-delay:.24s"><div class="ico" style="background:var(--mint);color:var(--mint-ink)"><i data-lucide="send"></i></div><div class="num tabular">9</div><div class="lbl">Sent this month</div><div class="trend" style="color:var(--mint-ink)">£48k pipeline</div></div>
+        <div class="stat rise" style="animation-delay:.3s"><div class="ico" style="background:var(--lilac);color:var(--lilac-ink)"><i data-lucide="eye"></i></div><div class="num tabular">78%</div><div class="lbl">Opened by clients</div><div class="trend" style="color:var(--faint)">7 of 9 sent</div></div>
+      </div>
+      <div class="wrap">
+        <div class="sec-h"><h2>Proposals</h2><button class="btn btn-ghost" style="height:36px"><i data-lucide="search"></i> Search</button></div>
+        <div class="tabs"><span class="tab on">All 17</span><span class="tab">Drafting 4</span><span class="tab">Needs approval 2</span><span class="tab">Approved 2</span><span class="tab">Sent 9</span></div>
+        <div class="table" data-rows></div>
+
+        <div class="recent rise" style="animation-delay:.2s">
+          <div class="sec-h"><div><h2>Recently sent</h2><p class="muted">What your clients are reading right now. Hover to pause.</p></div></div>
+          <div class="marquee"><div class="track" data-covers></div></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ============ EDITOR (approver) ============ -->
+<section class="view" id="editor">
+  <div class="app">
+    <aside class="side">
+      <div class="brand"><i>k</i>koya.proposals</div>
+      <button class="btn btn-coral"><i data-lucide="sparkles"></i> New proposal</button>
+      <nav class="nav">
+        <a href="#"><i data-lucide="layout-dashboard"></i> Overview</a>
+        <a href="#"><i data-lucide="files"></i> All proposals</a>
+        <a class="on" href="#"><i data-lucide="stamp"></i> Needs my approval <span class="count">2</span></a>
+        <a href="#"><i data-lucide="send"></i> Sent</a>
+      </nav>
+      <div class="me"><div class="avatar" style="background:#5B3FC4">DA</div><div><b>Demo Approver</b><span>Approver · Admin</span></div></div>
+    </aside>
+    <div class="ed">
+      <div class="actbar">
+        <div class="crumb"><i data-lucide="files"></i> Proposals <i data-lucide="chevron-right"></i> <b>Koya Operations</b></div>
+        <span class="pill" style="background:var(--sun);color:var(--sun-ink)"><i data-lucide="hourglass"></i> Pending approval</span>
+        <div class="role"><div class="avatar" style="background:#5B3FC4">DA</div> You are reviewing as Demo Approver</div>
+        <button class="btn btn-ghost" style="height:38px"><i data-lucide="message-square-text"></i> Request changes</button>
+        <button class="btn btn-cyan" style="height:38px"><i data-lucide="badge-check"></i> Approve</button>
+      </div>
+      <div class="ed-grid">
+        <nav class="tree rise">
+          <h4>Sections</h4>
+          <a href="#"><span class="n" style="background:var(--cyan-tint);color:var(--cyan-ink)">1</span> Introduction <span class="dot"></span></a>
+          <a href="#"><span class="n" style="background:var(--sun);color:var(--sun-ink)">2</span> Proposed Solution <span class="dot"></span></a>
+          <a class="sub" href="#">Project Scope</a>
+          <a class="sub" href="#">Approach</a>
+          <a href="#"><span class="n" style="background:var(--mint);color:var(--mint-ink)">3</span> Deliverables <span class="dot"></span></a>
+          <a class="on" href="#"><span class="n" style="background:var(--lilac);color:var(--lilac-ink)">4</span> Timeline <span class="dot" style="background:var(--cyan)"></span></a>
+          <a href="#"><span class="n" style="background:var(--cyan-tint);color:var(--cyan-ink)">5</span> Pricing <span class="dot" style="background:var(--cyan)"></span></a>
+          <a href="#"><span class="n" style="background:var(--sun);color:var(--sun-ink)">6</span> Next Steps <span class="dot"></span></a>
+          <p class="muted" style="margin:14px 10px 0;font-size:12px;display:flex;gap:6px;align-items:center"><span class="dot" style="background:var(--cyan);width:7px;height:7px;border-radius:50%;display:inline-block"></span> changed since your comment</p>
+        </nav>
+
+        <article class="paper rise" style="animation-delay:.08s">
+          <div class="paper-cover">
+            <div class="shapes" data-shapes></div>
+            <small>Proposal for</small>
+            <h1>Mr Junaid</h1>
+            <p>Koya Operations · Prepared by Demo Salesperson · 29 December 2026</p>
+          </div>
+          <section class="sect">
+            <div class="tools"><span class="tool"><i data-lucide="pencil"></i> Edit</span><span class="tool"><i data-lucide="wand-sparkles"></i> Regenerate</span></div>
+            <div class="sect-h"><span class="n" style="background:var(--lilac);color:var(--lilac-ink)">4</span><h2>Timeline</h2><span class="pill" style="background:var(--cyan-tint);color:var(--cyan-ink);margin-left:8px"><i data-lucide="git-compare"></i> Changed since your comment</span></div>
+            <ul>
+              <li><b>Week 1 (from <span class="changed">18 January 2027</span>):</b> kick-off calls, job descriptions and adverts</li>
+              <li><b>Weeks 2 to 4:</b> sourcing and screening</li>
+              <li><b>Weeks 5 to 6:</b> shortlists and interviews</li>
+              <li><b>Weeks 7 to 8:</b> offers, references and notice periods</li>
+            </ul>
+            <p>Starting on 18 January 2027, we expect offers to be accepted by <span class="changed">mid-March</span>, in time for the 31 March 2027 target.</p>
+          </section>
+          <section class="sect">
+            <div class="tools"><span class="tool"><i data-lucide="pencil"></i> Edit</span><span class="tool"><i data-lucide="wand-sparkles"></i> Regenerate</span></div>
+            <div class="sect-h"><span class="n" style="background:var(--cyan-tint);color:var(--cyan-ink)">5</span><h2>Pricing</h2><span class="pill" style="background:var(--cyan-tint);color:var(--cyan-ink);margin-left:8px"><i data-lucide="git-compare"></i> Changed since your comment</span></div>
+            <p>Our price for this work is <span class="changed">15% of each new hire's first-year base salary</span>, payable when the candidate starts. There is nothing to pay up front.</p>
+            <p style="margin-top:10px"><b>Free replacement:</b> if a hire leaves within 12 weeks of starting, we find a replacement at no extra cost. <span class="changed">This applies once per role.</span></p>
+            <p style="margin-top:10px">All fees exclude VAT.</p>
+          </section>
+          <section class="sect">
+            <div class="tools"><span class="tool"><i data-lucide="pencil"></i> Edit</span></div>
+            <div class="sect-h"><span class="n" style="background:var(--sun);color:var(--sun-ink)">6</span><h2>Next Steps</h2></div>
+            <p>If you are happy with this proposal, the next step is an agreement to formalise the engagement.</p>
+          </section>
+        </article>
+
+        <aside class="panel">
+          <div class="card review rise" style="animation-delay:.12s">
+            <div class="shapes" data-shapes data-few></div>
+            <h4><i data-lucide="stamp"></i> Your review</h4>
+            <p>Demo Salesperson resubmitted this <b style="color:#fff">12 minutes ago</b> after your comment. 2 sections changed, no gaps left.</p>
+            <div class="btns"><button class="btn btn-ghost">Request changes</button><button class="btn btn-cyan"><i data-lucide="badge-check"></i> Approve</button></div>
+          </div>
+          <div class="card rise" style="animation-delay:.18s">
+            <h4><i data-lucide="route"></i> Journey</h4>
+            <ol class="steps">
+              <li class="done"><span class="b"><i data-lucide="check"></i></span><div><b>Drafted by Claude</b><span>30 Dec, 12:58 · 14 s · $0.02</span></div></li>
+              <li class="done"><span class="b"><i data-lucide="check"></i></span><div><b>Gaps filled</b><span>9 gaps, 7 sections edited</span></div></li>
+              <li class="now"><span class="b"></span><div><b>Approval</b><span>Waiting on you</span></div></li>
+              <li><span class="b"></span><div><b>Sent to client</b><span>Email with PDF</span></div></li>
+              <li><span class="b"></span><div><b>Opened</b><span>We'll tell you when</span></div></li>
+            </ol>
+          </div>
+          <div class="card thread rise" style="animation-delay:.24s">
+            <h4><i data-lucide="messages-square"></i> Comments</h4>
+            <div class="msg"><div class="avatar" style="background:#5B3FC4;width:28px;height:28px;font-size:11px">DA</div><div><div class="bubble">Two changes before I can approve: pricing to 15%, replacement once per role, and start on 18 January.</div><div class="meta">You · 1 hour ago</div></div></div>
+            <div class="msg"><div class="avatar" style="background:#0E7C8F;width:28px;height:28px;font-size:11px">DS</div><div><div class="bubble">Done, both updated. Resubmitting now.</div><div class="meta">Demo Salesperson · 12 min ago</div></div></div>
+          </div>
+          <div class="card rise" style="animation-delay:.3s">
+            <h4><i data-lucide="history"></i> Activity</h4>
+            <ul class="act">
+              <li><span class="i" style="background:var(--sun);color:var(--sun-ink)"><i data-lucide="send-horizontal"></i></span><div>Resubmitted for approval<span>Demo Salesperson · 12 min ago</span></div></li>
+              <li><span class="i" style="background:var(--cyan-tint);color:var(--cyan-ink)"><i data-lucide="pencil"></i></span><div>Edited Pricing (v3)<span>Demo Salesperson · 14 min ago</span></div></li>
+              <li><span class="i" style="background:var(--coral-tint);color:var(--coral-ink)"><i data-lucide="message-square-text"></i></span><div>Changes requested<span>You · 1 hour ago</span></div></li>
+              <li><span class="i" style="background:var(--mint);color:var(--mint-ink)"><i data-lucide="sparkles"></i></span><div>Draft generated by Claude<span>12:58 · $0.02</span></div></li>
+            </ul>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+// floating shapes
+const SHAPES = [
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>',
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>',
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4 21 19H3z"/></svg>',
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>',
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+];
+document.querySelectorAll("[data-shapes]").forEach((box) => {
+  const n = box.hasAttribute("data-few") ? 4 : 13;
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement("span");
+    s.className = "shape";
+    const size = 12 + ((i * 7) % 14);
+    Object.assign(s.style, { width: size + "px", height: size + "px", left: (40 + ((i * 37) % 56)) + "%", top: ((i * 53) % 90) + "%", animationDelay: -(i * 1.3) + "s", animationDuration: 7 + (i % 5) + "s" });
+    s.innerHTML = SHAPES[i % SHAPES.length];
+    box.appendChild(s);
+  }
+});
+
+// covers for the gliding strip
+const COVERS = [
+  ["Lumen Health", "Clinic expansion hiring", "#0F4A63", "#22C7DB"],
+  ["Northwind Logistics", "Warehouse leadership search", "#3B2A7A", "#9C86FF"],
+  ["Brightside Retail", "Seasonal hiring plan", "#7A2E1F", "#FF8A6B"],
+  ["Atlas Fintech", "Engineering team build", "#0B3B2E", "#3DD9A0"],
+  ["Koya Operations", "Operations team growth", "#062B3B", "#22C7DB"],
+  ["Harbour Hotels", "Front-of-house recruitment", "#5C3A00", "#FFC24B"],
+  ["Meridian Labs", "Research hires 2027", "#1E2F6B", "#6EA8FF"],
+];
+const coverHtml = ([co, t, bg, ac]) => `<div class="cover"><div class="top" style="background:linear-gradient(135deg,${bg},${bg}dd)"><span class="mark">KOYA TALENT</span>
+<svg viewBox="0 0 150 116" style="position:absolute;inset:0;width:100%;height:100%"><circle cx="128" cy="18" r="34" fill="none" stroke="${ac}" stroke-opacity=".55" stroke-width="2"/><circle cx="128" cy="18" r="48" fill="none" stroke="${ac}" stroke-opacity=".35" stroke-width="1.5" stroke-dasharray="4 5"/><rect x="14" y="70" width="46" height="5" rx="2.5" fill="${ac}"/></svg></div>
+<div class="bot"><b>${co}</b><span>${t}</span><div class="seal">APPROVED</div></div></div>`;
+document.querySelectorAll("[data-covers]").forEach((t) => { t.innerHTML = [...COVERS, ...COVERS].map(coverHtml).join(""); });
+
+// table rows
+const P = {
+  pending: ["Pending approval", "var(--sun)", "var(--sun-ink)", "hourglass"],
+  review: ["In review", "var(--cyan-tint)", "var(--cyan-ink)", "pen-line"],
+  approved: ["Approved", "var(--mint)", "var(--mint-ink)", "badge-check"],
+  sent: ["Sent", "var(--navy)", "#fff", "send"],
+  changes: ["Changes requested", "var(--coral-tint)", "var(--coral-ink)", "message-square-text"],
+  draft: ["Generating 12s", "var(--lilac)", "var(--lilac-ink)", "loader"],
+};
+const ROWS = [
+  ["Koya Operations", "Mr Junaid", "KO", "#062B3B", "DS", "#0E7C8F", "Demo Salesperson", "pending", "No gaps", "12 min ago"],
+  ["Lumen Health", "Amara Okafor", "LH", "#0F4A63", "DS", "#0E7C8F", "Demo Salesperson", "sent", "Opened 4x", "Yesterday"],
+  ["Northwind Logistics", "Priya Shah", "NL", "#3B2A7A", "MJ", "#E8512F", "Mo Junaid", "changes", "1 gap", "2 hours ago"],
+  ["Atlas Fintech", "Tom Reyes", "AF", "#0B3B2E", "DS", "#0E7C8F", "Demo Salesperson", "draft", "", "Just now"],
+  ["Harbour Hotels", "Leah Kim", "HH", "#5C3A00", "MJ", "#E8512F", "Mo Junaid", "approved", "No gaps", "Today, 09:12"],
+];
+const tbl = document.querySelector("[data-rows]");
+tbl.innerHTML = `<div class="row head"><span>Client</span><span>Owner</span><span>Status</span><span>Gaps</span><span>Last activity</span><span></span></div>` +
+  ROWS.map((r, i) => { const s = P[r[7]]; return `<div class="row rise" style="animation-delay:${0.3 + i * 0.06}s">
+  <div class="co"><div class="logo" style="background:${r[3]}">${r[2]}</div><div><b>${r[0]}</b><span>${r[1]}</span></div></div>
+  <div class="who"><div class="avatar" style="background:${r[5]}">${r[4]}</div>${r[6]}</div>
+  <div><span class="pill" style="background:${s[1]};color:${s[2]}"><i data-lucide="${s[3]}"></i>${s[0]}</span></div>
+  <div class="gaps" style="color:${r[8] === "1 gap" ? "var(--coral-ink)" : r[8].startsWith("Opened") ? "var(--lilac-ink)" : "var(--mint-ink)"}">${r[8] || '<span class="muted">...</span>'}</div>
+  <div class="muted">${r[9]}</div><div><i data-lucide="chevron-right" style="color:var(--faint)"></i></div></div>`; }).join("");
+
+// switcher
+document.querySelectorAll(".switch button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll(".switch button").forEach((x) => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".view").forEach((v) => {
+    const on = v.id === b.dataset.v; v.classList.toggle("on", on);
+    if (on) v.querySelectorAll(".rise").forEach((el) => { el.style.animationName = "none"; void el.offsetWidth; el.style.animationName = ""; });
+  });
+  window.scrollTo(0, 0);
+}));
+lucide.createIcons();
+</script>
+</body>
+</html>
