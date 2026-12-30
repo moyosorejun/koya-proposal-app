@@ -1,19 +1,19 @@
 import type { Metadata } from "next";
-import { Funnel_Display, Hanken_Grotesk } from "next/font/google";
+import { Hanken_Grotesk, Newsreader } from "next/font/google";
 import "./globals.css";
 
-// 08-ui-ux.md: Funnel Display for headings, big numbers, the wordmark and the seal;
-// Hanken Grotesk for UI and body text.
-const funnel = Funnel_Display({
-  variable: "--font-funnel",
+// Koya Studio (D45): Newsreader (serif) for page titles and the proposal document,
+// Hanken Grotesk for the tool. Newsreader is a variable font with an optical-size axis.
+const newsreader = Newsreader({
+  variable: "--font-newsreader",
   subsets: ["latin"],
-  weight: ["600", "800"],
+  axes: ["opsz"],
 });
 
 const hanken = Hanken_Grotesk({
   variable: "--font-hanken",
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${funnel.variable} ${hanken.variable} h-full antialiased`}>
+    <html lang="en" className={`${newsreader.variable} ${hanken.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col bg-page text-ink">{children}</body>
     </html>
   );

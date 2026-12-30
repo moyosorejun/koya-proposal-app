@@ -5,7 +5,7 @@ type Tone = "error" | "info" | "attention" | "success";
 
 const TONES: Record<Tone, string> = {
   error: "border-bad-ink/25 bg-bad text-bad-ink",
-  info: "border-primary/20 bg-tint text-primary-ink",
+  info: "border-primary/15 bg-tint text-primary",
   attention: "border-sun-ink/20 bg-sun-tint text-sun-ink",
   success: "border-mint-ink/20 bg-mint text-mint-ink",
 };

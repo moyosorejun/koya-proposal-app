@@ -52,7 +52,7 @@ export function Dialog({ open, onClose, title, description, children, actions, c
       {open && (
         <div className="flex flex-col gap-4 p-6">
           <div>
-            <h2 id={titleId} className="font-display text-xl font-semibold">
+            <h2 id={titleId} className="font-serif text-2xl font-medium">
               {title}
             </h2>
             {description && (

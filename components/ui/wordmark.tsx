@@ -1,10 +1,12 @@
 import { cn } from "@/lib/cn";
+import { BrandMark } from "./icons";
 
-/** The lowercase wordmark from 08: koya.proposals, with the dot in primary blue. */
-export function Wordmark({ className }: { className?: string }) {
+/** The Koya mark plus "Koya Proposals" (Koya Studio, D45). */
+export function Wordmark({ className, inverse = false }: { className?: string; inverse?: boolean }) {
   return (
-    <span className={cn("font-display text-xl font-extrabold tracking-tight text-ink", className)}>
-      koya<span className="text-primary">.</span>proposals
+    <span className={cn("inline-flex items-center gap-2.5 text-[15px] font-bold tracking-tight", inverse ? "text-white" : "text-ink", className)}>
+      <BrandMark className={inverse ? "text-white" : "text-primary"} />
+      Koya Proposals
     </span>
   );
 }

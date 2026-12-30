@@ -60,7 +60,7 @@ function ToastItem({ toast, onClose }: { toast: Toast; onClose: () => void }) {
   return (
     <div
       className={cn(
-        "pointer-events-auto flex max-w-sm items-start gap-3 rounded-control border px-4 py-3 text-sm font-medium shadow-dialog",
+        "pointer-events-auto flex max-w-sm animate-toast-in items-start gap-3 rounded-control border px-4 py-3 text-sm font-medium shadow-dialog",
         toast.tone === "success" ? "border-mint-ink/20 bg-mint text-mint-ink" : "border-bad-ink/20 bg-bad text-bad-ink",
       )}
     >

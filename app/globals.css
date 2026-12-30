@@ -1,57 +1,104 @@
 @import "tailwindcss";
 
-/* "Ocean" design tokens from docs/08-ui-ux.md. The same values live in lib/ui/tokens.ts,
-   where a unit test checks every text/background pair for WCAG AA contrast.
-   Change both together. */
+/* "Koya Studio" design tokens (D45, teal scheme; mockup: docs/design/koya-studio-mockup.html).
+   The same values live in lib/ui/tokens.ts, where a unit test checks every text/background
+   pair for WCAG AA contrast. Change both together. */
 @theme {
-  --color-ink: #0e1a3d;
-  --color-soft: #4a5578;
-  --color-faint: #616a88;
-  --color-page: #f6f7fb;
+  --color-ink: #16222b;
+  --color-soft: #4f5d67;
+  --color-faint: #5f6b74;
+  --color-page: #f6f5f1;
   --color-surface: #ffffff;
-  --color-line: #e4e7f0;
-  --color-field: #828aa6; /* D28: input outlines reach 3:1 */
-  --color-primary: #2648e8;
-  --color-primary-ink: #1b37c2;
-  --color-tint: #edf1ff;
-  --color-sun: #ffb547;
-  --color-sun-tint: #fff4de;
-  --color-sun-ink: #7a4e00;
-  --color-mint: #e3f6ee;
-  --color-mint-ink: #11734f;
-  --color-bad: #fdecec;
-  --color-bad-ink: #b3242b;
-  --color-draft: #eef0f4;
+  --color-paper: #fdfcf7;
+  --color-line: #e7e9eb;
+  --color-line-strong: #d9dde0;
+  --color-field: #7f8a93; /* D28: input outlines reach 3:1 */
+  --color-primary: #0d4651;
+  --color-primary-ink: #0a3841;
+  --color-tint: #e9f1f2;
+  --color-sun: #b7791f;
+  --color-sun-tint: #fbf4e6;
+  --color-sun-ink: #8f5d14;
+  --color-mint: #ebf5ef;
+  --color-mint-ink: #24654a;
+  --color-bad: #fbedea;
+  --color-bad-ink: #a33a2a;
+  --color-blue-tint: #ecf2fa;
+  --color-blue-ink: #2d5894;
+  --color-draft: #eef0f1;
+  --color-mark: #fff1c7;
+  --color-on-primary-faint: #c9dcdf;
+  --color-hover: #f4f5f3;
+  --color-row-hover: #f2f7f7;
 
-  /* Variant pairs (stat cards, avatars, section numbers), cycling blue, sun, mint, lilac. */
-  --color-v-blue: #e6edff;
-  --color-v-blue-ink: #1b37c2;
-  --color-v-sun: #fff1d6;
-  --color-v-sun-ink: #7a4e00;
-  --color-v-mint: #ddf5ee;
-  --color-v-mint-ink: #0b6b4f;
-  --color-v-lilac: #eeeaff;
-  --color-v-lilac-ink: #4b3cc4;
+  /* Variant pairs (client tiles, section numbers), cycling teal, amber, green, lilac. */
+  --color-v-blue: #e9f1f2;
+  --color-v-blue-ink: #0d4651;
+  --color-v-sun: #fbf4e6;
+  --color-v-sun-ink: #8f5d14;
+  --color-v-mint: #ebf5ef;
+  --color-v-mint-ink: #24654a;
+  --color-v-lilac: #f1eef9;
+  --color-v-lilac-ink: #5a4a9c;
 
   --font-sans: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-funnel), var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
+  /* Newsreader: page titles and the proposal document (the tool itself stays in Hanken Grotesk). */
+  --font-serif: var(--font-newsreader), Georgia, "Times New Roman", serif;
+  --font-display: var(--font-newsreader), Georgia, "Times New Roman", serif;
 
-  --radius-control: 10px; /* buttons, inputs, avatars, section numbers */
-  --radius-stat: 14px; /* stat cards */
-  --radius-panel: 16px; /* panels and cards */
+  --radius-control: 7px; /* buttons, inputs */
+  --radius-stat: 10px; /* figure cards, client tiles */
+  --radius-panel: 12px; /* panels and cards */
+  --radius-doc: 4px; /* the proposal document: a sheet of paper, not a card */
 
-  --shadow-lift: 0 1px 2px rgb(14 26 61 / 0.04), 0 4px 16px rgb(14 26 61 / 0.05);
-  --shadow-button: 0 1px 2px rgb(38 72 232 / 0.25);
-  --shadow-dialog: 0 12px 40px rgb(14 26 61 / 0.18);
+  --shadow-lift: 0 1px 2px rgb(22 34 43 / 0.04);
+  --shadow-doc: 0 1px 2px rgb(22 34 43 / 0.04), 0 18px 40px -28px rgb(22 34 43 / 0.3);
+  --shadow-button: none;
+  --shadow-dialog: 0 12px 40px rgb(22 34 43 / 0.18);
+  --shadow-menu: 0 12px 32px -12px rgb(22 34 43 / 0.25);
 
-  --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
+  --animate-pulse-dot: pulse-dot 1.4s ease-in-out infinite;
+  --animate-fade-in: fade-in 0.45s ease both;
+  --animate-toast-in: toast-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-stamp: stamp 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+
   @keyframes pulse-dot {
     0%,
     100% {
       opacity: 1;
     }
     50% {
-      opacity: 0.35;
+      opacity: 0.3;
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes stamp {
+    from {
+      opacity: 0;
+      transform: rotate(-8deg) scale(1.6);
+    }
+    to {
+      opacity: 1;
+      transform: rotate(-8deg) scale(1);
     }
   }
 }
@@ -63,7 +110,7 @@ html {
 
 body {
   font-family: var(--font-sans);
-  font-size: 15px;
+  font-size: 14.5px;
   line-height: 1.5;
 }
 
@@ -79,7 +126,72 @@ body {
 }
 
 dialog::backdrop {
-  background: rgb(14 26 61 / 0.4);
+  background: rgb(22 34 43 / 0.4);
+}
+
+/* Progress dashes: each "on" dash fills from the left, one after another (--k is its order). */
+.dash-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--dash, var(--color-primary));
+  transform-origin: left;
+  animation: dash-fill 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--k, 0) * 90ms + 0.2s);
+}
+@keyframes dash-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* The login covers glide across slowly; hovering pauses them. */
+.glide {
+  animation: glide 60s linear infinite;
+}
+.glide-pause:hover .glide {
+  animation-play-state: paused;
+}
+@keyframes glide {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Rows in the dashboard: hovering (or focusing) swaps the time for the next action. */
+.row-quick {
+  display: none;
+}
+.row:hover .row-quick,
+.row:focus-within .row-quick {
+  display: inline;
+}
+.row:hover .row-time,
+.row:focus-within .row-time {
+  display: none;
+}
+.row:hover > td:first-child,
+.row:focus-within > td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+/* Section tools in the document: shown on hover and keyboard focus; always shown on touch screens. */
+.doc-section .doc-tools {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.doc-section:hover .doc-tools,
+.doc-section:focus-within .doc-tools {
+  opacity: 1;
+}
+@media (hover: none) {
+  .doc-section .doc-tools {
+    opacity: 1;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -87,7 +199,11 @@ dialog::backdrop {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .glide {
+    animation: none !important;
   }
 }
