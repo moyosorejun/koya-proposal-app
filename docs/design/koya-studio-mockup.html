@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Koya Studio: design mockup v2</title>
+<title>Koya Studio: design mockup v3</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
@@ -12,10 +12,10 @@
    Principles: ink on white, colour only where it carries meaning, one action area,
    serif for the document, sans for the tool, hairlines instead of shadows. */
 :root{
-  --ink:#16222B; --soft:#4F5D67; --faint:#5F6B74; --hair:#E7E9EB; --hair-2:#D9DDE0;
-  --canvas:#F6F5F1;--paper:#FDFCF7; --white:#FFFFFF; --hover:#F4F5F3;
-  --teal:#0D4651; --teal-hover:#0A3841; --teal-tint:#E9F1F2;
-  --amber:#B7791F; --red:#B4412F; --green:#2F7D5B; --slate:#8A96A0; --blue:#3B6FB6;
+  --ink:#0E1A3D; --soft:#4A5578; --faint:#616A88; --hair:#E4E7F0; --hair-2:#D5DAE8;
+  --canvas:#F6F7FB;--paper:#FDFCF8; --white:#FFFFFF; --hover:#F1F3F9;
+  --teal:#2648E8; --teal-hover:#1B37C2; --teal-tint:#EDF1FF; --navy:#0E1A3D;
+  --amber:#C27A00; --red:#B3242B; --green:#11734F; --slate:#8C93AD; --blue:#2648E8;
   --mark:#FFF1C7;
   --sans:"Hanken Grotesk",system-ui,sans-serif; --serif:"Newsreader",Georgia,serif;
 }
@@ -37,9 +37,10 @@ svg.lucide{width:16px;height:16px;stroke-width:1.75}
 .btn-secondary{background:var(--white);border:1px solid var(--hair-2);color:var(--ink)}.btn-secondary:hover{border-color:var(--slate)}
 .btn-quiet{color:var(--soft)}.btn-quiet:hover{color:var(--ink);background:var(--hover)}
 
-.status{display:inline-flex;align-items:center;gap:7px;font-weight:600;font-size:13.5px;white-space:nowrap}
+.status{display:inline-flex;align-items:center;gap:7px;font-weight:600;font-size:13px;white-space:nowrap;padding:3px 10px;border-radius:999px;background:var(--bg,#EEF0F4);color:var(--fg,#4A5578)}
 .status::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c,var(--slate))}
-.s-draft{--c:var(--slate)}.s-review{--c:var(--blue)}.s-pending{--c:var(--amber)}.s-changes{--c:var(--red)}.s-approved{--c:var(--green)}.s-sent{--c:var(--teal)}
+.s-draft{--c:#8C93AD;--bg:#EEF0F4;--fg:#4A5578}.s-review{--c:#2648E8;--bg:#EDF1FF;--fg:#1B37C2}.s-pending{--c:#C27A00;--bg:#FFF4DE;--fg:#7A4E00}.s-changes{--c:#B3242B;--bg:#FDECEC;--fg:#B3242B}.s-approved{--c:#11734F;--bg:#E3F6EE;--fg:#11734F}.s-sent{--c:#11734F;--bg:#E3F6EE;--fg:#11734F}.s-failed{--c:#B3242B;--bg:#FDECEC;--fg:#B3242B}
+.bar .status{background:transparent;padding:0}
 .s-generating::before{animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.25}}
 .fade{opacity:0;animation:fade .45s ease forwards}
@@ -71,10 +72,10 @@ svg.lucide{width:16px;height:16px;stroke-width:1.75}
 .fig{padding:18px 20px;border-radius:10px;background:var(--tint);border:1px solid var(--edge)}
 .fig .ic{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--white);color:var(--accent);margin-bottom:12px;box-shadow:0 0 0 1px var(--edge)}
 .fig .v{color:var(--accent-ink)}
-.f-teal{--tint:#EAF3F4;--edge:#D3E5E7;--accent:#0D4651;--accent-ink:#0D4651}.f-amber{--tint:#FBF4E6;--edge:#F0E0BF;--accent:#B7791F;--accent-ink:#8F5D14}.f-green{--tint:#EBF5EF;--edge:#D2E8DB;--accent:#2F7D5B;--accent-ink:#24654A}.f-blue{--tint:#ECF2FA;--edge:#D5E2F3;--accent:#3B6FB6;--accent-ink:#2D5894}
-.fig .k{font-size:13px;color:var(--soft);font-weight:500}
+.f-teal{--tint:#E6EDFF;--edge:#D3DEFF;--accent:#2648E8;--accent-ink:#1B37C2}.f-amber{--tint:#FFF1D6;--edge:#F8E2B4;--accent:#B26B00;--accent-ink:#7A4E00}.f-green{--tint:#DDF5EE;--edge:#C3EADD;--accent:#11734F;--accent-ink:#0B6B4F}.f-blue{--tint:#EEEAFF;--edge:#DDD6FF;--accent:#4B3CC4;--accent-ink:#4B3CC4}
+.fig .k{font-size:13px;color:var(--accent-ink);font-weight:600}
 .fig .v{font-size:30px;font-weight:600;letter-spacing:-.02em;margin-top:2px}
-.fig .d{font-size:12.5px;color:var(--faint);margin-top:2px}
+.fig .d{font-size:12.5px;color:var(--accent-ink);opacity:.85;margin-top:2px}
 .toolbar{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--hair);margin-bottom:4px;gap:16px}
 .tabs{display:flex;gap:22px;overflow-x:auto}
 .tabs a{padding:10px 0 12px;color:var(--soft);font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
@@ -89,6 +90,24 @@ tbody tr{cursor:pointer;transition:background .12s}
 tbody tr:hover{background:#F2F7F7}
 tbody tr:hover td:first-child{box-shadow:inset 3px 0 0 var(--teal)}
 td .t{font-weight:600}
+.dashes{display:flex;gap:5px}
+.dashes i{width:30px;height:5px;border-radius:3px;background:#E4E7F0;position:relative;overflow:hidden}
+.dashes i.on::after{content:"";position:absolute;inset:0;background:var(--d,#2648E8);border-radius:3px;transform-origin:left;animation:fill .5s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--k) * 90ms + .25s)}
+.dashes i.bad{--d:#B3242B}
+@keyframes fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.client{display:flex;align-items:center;gap:12px}
+.tile{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-size:12.5px;font-weight:700;flex:none}
+.v-blue{background:#E6EDFF;color:#1B37C2}.v-sun{background:#FFF1D6;color:#7A4E00}.v-mint{background:#DDF5EE;color:#0B6B4F}.v-lilac{background:#EEEAFF;color:#4B3CC4}
+.quick{display:none;font-size:13px;font-weight:600;color:var(--teal);white-space:nowrap;animation:fade .2s ease}
+tbody tr:hover .quick{display:inline}
+tbody tr:hover td.r .faint{display:none}
+.waiting{display:flex;align-items:center;gap:16px;padding:16px 20px;margin-bottom:24px;border-radius:12px;background:var(--teal);color:#fff}
+.waiting .ic{width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,.14);display:grid;place-items:center;flex:none}
+.waiting small{display:block;color:#C9D4FF;font-size:12.5px;font-weight:600}
+.waiting b{font-size:16px;font-weight:700}
+.waiting span.t2{display:block;color:#DCE3FF;font-size:13.5px}
+.waiting .btn{margin-left:auto;background:#fff;color:var(--teal-hover)}
+.waiting .btn:hover{background:#EDF1FF}
 td .s{font-size:13px;color:var(--faint);margin-top:1px}
 td.r,th.r{text-align:right}
 .owner{display:flex;align-items:center;gap:9px;white-space:nowrap;line-height:1.25}
@@ -106,7 +125,7 @@ td.r,th.r{text-align:right}
 @keyframes glide{to{transform:translateX(-50%)}}
 .cover{width:156px;height:208px;flex:none;background:#FFFDF8;border:1px solid var(--hair-2);border-radius:4px;padding:16px 14px;display:flex;flex-direction:column;box-shadow:0 1px 0 var(--hair),0 10px 22px -14px rgba(22,34,43,.35);transition:transform .25s}
 .cover:hover{transform:translateY(-4px)}
-.cover .by{font-size:8.5px;font-weight:700;letter-spacing:.14em;color:var(--teal)}
+.cover .by{font-size:8.5px;font-weight:700;letter-spacing:.14em;color:#2648E8}
 .cover .rule{height:2px;width:24px;background:var(--c);margin:28px 0 10px}
 .cover .ttl{font-family:var(--serif);font-size:17px;line-height:1.15;color:var(--ink)}
 .cover .sub{font-size:9.5px;color:var(--faint);margin-top:6px}
@@ -139,7 +158,11 @@ td.r,th.r{text-align:right}
 .outline a.sub{padding-left:28px;font-size:13px}
 .outline a .chg{margin-left:auto;width:6px;height:6px;border-radius:50%;background:var(--amber);align-self:center}
 .doc{background:var(--paper);border:1px solid var(--hair);border-radius:4px;box-shadow:0 1px 2px rgba(22,34,43,.04),0 18px 40px -28px rgba(22,34,43,.3)}
-.doc-cover{padding:56px 64px 40px;border-bottom:1px solid var(--hair)}
+.doc-cover{position:relative;padding:56px 64px 40px;border-bottom:1px solid var(--hair)}
+.seal{position:absolute;right:56px;top:96px;width:112px;height:112px;border-radius:50%;border:2px solid #2648E8;outline:1.5px dashed #2648E8;outline-offset:5px;display:grid;place-items:center;text-align:center;color:#2648E8;transform:rotate(-8deg);opacity:0}
+.seal b{display:block;font-size:13px;letter-spacing:.14em}.seal span{font-size:10px;color:#4A5578}
+.seal.stamp{animation:stamp .45s cubic-bezier(.2,1.4,.4,1) forwards}
+@keyframes stamp{from{opacity:0;transform:rotate(-8deg) scale(1.6)}to{opacity:1;transform:rotate(-8deg) scale(1)}}
 .doc-cover .by{font-size:11px;font-weight:700;letter-spacing:.16em;color:var(--teal)}
 .doc-cover .pre{margin-top:40px;color:var(--faint);font-size:13px}
 .doc-cover h1{font-family:var(--serif);font-weight:500;font-size:44px;line-height:1.05;letter-spacing:-.015em;margin-top:4px}
@@ -185,10 +208,10 @@ mark{background:var(--mark);color:inherit;padding:0 2px;border-radius:2px}
 .log time{color:var(--faint);font-size:12px;white-space:nowrap}
 
 .login{display:grid;grid-template-columns:1fr 1fr;min-height:100vh;background:var(--white)}
-.login-art{background:var(--teal);color:#fff;padding:44px 52px;display:flex;flex-direction:column;overflow:hidden}
+.login-art{background:var(--navy);color:#fff;padding:44px 52px;display:flex;flex-direction:column;overflow:hidden}
 .login-art .mark{color:#fff;padding:0}
 .login-art h1{font-family:var(--serif);font-weight:400;font-size:46px;line-height:1.08;letter-spacing:-.015em;margin-top:auto;max-width:460px}
-.login-art p{color:#C9DCDF;font-size:16px;margin:16px 0 40px;max-width:420px}
+.login-art p{color:#C3CBE6;font-size:16px;margin:16px 0 40px;max-width:420px}
 .login-art .marquee{margin:0 -52px}
 .login-art .cover{box-shadow:0 14px 30px -16px rgba(0,0,0,.6);border-color:transparent}
 .login-form{display:grid;place-items:center;padding:40px}
@@ -232,17 +255,20 @@ mark{background:var(--mark);color:inherit;padding:0 2px;border-radius:2px}
     <main class="page">
       <div class="head fade">
         <div>
-          <h1>Proposals</h1>
-          <p><b>2 waiting for your approval</b>, the oldest for 4 hours.</p>
+          <p class="faint" style="font-size:13.5px">Wednesday, 30 December</p>
+          <h1>Good afternoon, Ada</h1>
         </div>
+        <button class="btn btn-primary" style="height:40px"><i data-lucide="plus"></i> New proposal</button>
       </div>
 
       <div class="figures fade" style="animation-delay:.05s">
-        <div class="fig f-teal"><div class="ic"><i data-lucide="pen-line"></i></div><div class="k">In progress</div><div class="v tabular">6</div><div class="d">2 started this week</div></div>
-        <div class="fig f-amber"><div class="ic"><i data-lucide="stamp"></i></div><div class="k">Awaiting approval</div><div class="v tabular">2</div><div class="d">Oldest 4 h</div></div>
-        <div class="fig f-blue"><div class="ic"><i data-lucide="send"></i></div><div class="k">Sent this month</div><div class="v tabular">9</div><div class="d">£48,000 in proposals</div></div>
-        <div class="fig f-green"><div class="ic"><i data-lucide="eye"></i></div><div class="k">Opened by client</div><div class="v tabular">7 of 9</div><div class="d">Median 2 h to open</div></div>
+        <div class="fig f-teal"><div class="ic"><i data-lucide="pen-line"></i></div><div class="k">Open drafts</div><div class="v tabular" data-count="4">4</div><div class="d">2 with gaps to fill</div></div>
+        <div class="fig f-amber"><div class="ic"><i data-lucide="stamp"></i></div><div class="k">Awaiting approval</div><div class="v tabular" data-count="2">2</div><div class="d">Oldest waiting 3 hours</div></div>
+        <div class="fig f-green"><div class="ic"><i data-lucide="send"></i></div><div class="k">Sent this week</div><div class="v tabular" data-count="3">3</div><div class="d">2 opened by the client</div></div>
+        <div class="fig f-blue"><div class="ic"><i data-lucide="zap"></i></div><div class="k">Intake to sent</div><div class="v tabular">41 min</div><div class="d">Average this week</div></div>
       </div>
+
+      <div class="waiting fade" style="animation-delay:.08s"><span class="ic"><i data-lucide="stamp"></i></span><div><small>Waiting on you</small><b>Koya Operations is ready for approval</b><span class="t2">No gaps. Resubmitted by Jordan Ellis (Salesperson) 12 minutes ago.</span></div><button class="btn" data-go="editor">Review and approve</button></div>
 
       <div class="toolbar fade" style="animation-delay:.1s">
         <nav class="tabs"><a class="on" href="#">All<i class="tabular">17</i></a><a href="#">Drafting<i>4</i></a><a href="#">Awaiting approval<i>2</i></a><a href="#">Approved<i>2</i></a><a href="#">Sent<i>9</i></a></nav>
@@ -250,14 +276,14 @@ mark{background:var(--mark);color:inherit;padding:0 2px;border-radius:2px}
       </div>
 
       <table class="fade" style="animation-delay:.15s">
-        <thead><tr><th>Client</th><th>Status</th><th>Owner</th><th class="r">Updated</th></tr></thead>
+        <thead><tr><th>Client</th><th>Progress</th><th>Status</th><th>Owner</th><th class="r">Updated</th></tr></thead>
         <tbody>
-          <tr data-go="editor"><td><div class="t">Koya Operations</div><div class="s">Mr Junaid</div></td><td><span class="status s-pending">Awaiting approval</span><div class="s">Resubmitted after changes</div></td><td><div class="owner"><span class="initials sp">JE</span><div>Jordan Ellis<small>Salesperson</small></div></div></td><td class="r faint tabular">12 min ago</td></tr>
-          <tr><td><div class="t">Atlas Fintech</div><div class="s">Tom Reyes</div></td><td><span class="status s-draft s-generating">Generating draft</span><div class="s">12 seconds</div></td><td><div class="owner"><span class="initials sp">JE</span><div>Jordan Ellis<small>Salesperson</small></div></div></td><td class="r faint tabular">Just now</td></tr>
-          <tr><td><div class="t">Northwind Logistics</div><div class="s">Priya Shah</div></td><td><span class="status s-changes">Changes requested</span><div class="s attn-text">1 gap to fill</div></td><td><div class="owner"><span class="initials ap">MJ</span><div>Mo Junaid<small>Salesperson</small></div></div></td><td class="r faint tabular">2 h ago</td></tr>
-          <tr><td><div class="t">Harbour Hotels</div><div class="s">Leah Kim</div></td><td><span class="status s-approved">Approved</span><div class="s">Ready to send</div></td><td><div class="owner"><span class="initials ap">MJ</span><div>Mo Junaid<small>Salesperson</small></div></div></td><td class="r faint tabular">Today, 09:12</td></tr>
-          <tr><td><div class="t">Lumen Health</div><div class="s">Amara Okafor</div></td><td><span class="status s-sent">Sent</span><div class="s">Opened 4 times</div></td><td><div class="owner"><span class="initials sp">JE</span><div>Jordan Ellis<small>Salesperson</small></div></div></td><td class="r faint tabular">Yesterday</td></tr>
-          <tr><td><div class="t">Meridian Labs</div><div class="s">Dr Chen</div></td><td><span class="status s-review">In review</span><div class="s">No gaps</div></td><td><div class="owner"><span class="initials sp">JE</span><div>Jordan Ellis<small>Salesperson</small></div></div></td><td class="r faint tabular">Mon</td></tr>
+          <tr data-go="editor"><td><div class="client"><span class="tile v-blue">KO</span><div><div class="t">Koya Operations</div><div class="s">Mr Junaid</div></div></div></td><td><div class="dashes" aria-label="Step 3 of 4"><i class="on" style="--k:0"></i><i class="on" style="--k:1"></i><i class="on" style="--k:2"></i><i class="" style="--k:3"></i></div></td><td><span class="status s-pending">Awaiting approval</span><div class="s">Resubmitted after changes</div></td><td><div class="owner"><span class="initials sp">JE</span><div>Jordan Ellis<small>Salesperson</small></div></div></td><td class="r"><span class="faint tabular">12 min ago</span> <span class="quick">Review &rarr;</span></td></tr>
+          <tr><td><div class="client"><span class="tile v-lilac">AF</span><div><div class="t">Atlas Fintech</div><div class="s">Tom Reyes</div></div></div></td><td><div class="dashes" aria-label="Step 1 of 4"><i class="on" style="--k:4"></i><i class="" style="--k:5"></i><i class="" style="--k:6"></i><i class="" style="--k:7"></i></div></td><td><span class="status s-draft s-generating">Generating draft</span><div class="s">12 seconds</div></td><td><div class="owner"><span class="initials sp">JE</span><div>Jordan Ellis<small>Salesperson</small></div></div></td><td class="r"><span class="faint tabular">Just now</span> <span class="quick">Open &rarr;</span></td></tr>
+          <tr><td><div class="client"><span class="tile v-mint">NL</span><div><div class="t">Northwind Logistics</div><div class="s">Priya Shah</div></div></div></td><td><div class="dashes" aria-label="Step 2 of 4"><i class="on" style="--k:8"></i><i class="on" style="--k:9"></i><i class="" style="--k:10"></i><i class="" style="--k:11"></i></div></td><td><span class="status s-changes">Changes requested</span><div class="s"><span class="attn-text">1 gap to fill</span></div></td><td><div class="owner"><span class="initials ap">MJ</span><div>Mo Junaid<small>Salesperson</small></div></div></td><td class="r"><span class="faint tabular">2 h ago</span> <span class="quick">Open &rarr;</span></td></tr>
+          <tr><td><div class="client"><span class="tile v-sun">OC</span><div><div class="t">Orbit Clinics</div><div class="s">Funke Bello</div></div></div></td><td><div class="dashes" aria-label="Step 4 of 4"><i class="on" style="--k:12"></i><i class="on" style="--k:13"></i><i class="on" style="--k:14"></i><i class="on bad" style="--k:15"></i></div></td><td><span class="status s-failed">Send failed</span><div class="s">SMTP timeout, retry ready</div></td><td><div class="owner"><span class="initials sp">JE</span><div>Jordan Ellis<small>Salesperson</small></div></div></td><td class="r"><span class="faint tabular">2 days ago</span> <span class="quick">Retry &rarr;</span></td></tr>
+          <tr><td><div class="client"><span class="tile v-sun">LH</span><div><div class="t">Lumen Health</div><div class="s">Amara Okafor</div></div></div></td><td><div class="dashes" aria-label="Step 4 of 4"><i class="on" style="--k:16"></i><i class="on" style="--k:17"></i><i class="on" style="--k:18"></i><i class="on" style="--k:19"></i></div></td><td><span class="status s-sent">Sent</span><div class="s">Viewed 2 h ago</div></td><td><div class="owner"><span class="initials sp">JE</span><div>Jordan Ellis<small>Salesperson</small></div></div></td><td class="r"><span class="faint tabular">Yesterday</span> <span class="quick">View &rarr;</span></td></tr>
+          <tr><td><div class="client"><span class="tile v-blue">HH</span><div><div class="t">Harbour Hotels</div><div class="s">Leah Kim</div></div></div></td><td><div class="dashes" aria-label="Step 3 of 4"><i class="on" style="--k:20"></i><i class="on" style="--k:21"></i><i class="on" style="--k:22"></i><i class="" style="--k:23"></i></div></td><td><span class="status s-approved">Approved</span><div class="s">Ready to send</div></td><td><div class="owner"><span class="initials ap">MJ</span><div>Mo Junaid<small>Salesperson</small></div></div></td><td class="r"><span class="faint tabular">Today, 09:12</span> <span class="quick">Send &rarr;</span></td></tr>
         </tbody>
       </table>
 
@@ -304,12 +330,13 @@ mark{background:var(--mark);color:inherit;padding:0 2px;border-radius:2px}
         <span class="who">Reviewing as <b>Ada Okoye</b><span class="role-badge">Approver</span></span>
         <span class="spacer-sm"></span>
         <button class="btn btn-secondary"><i data-lucide="message-square"></i> Request changes</button>
-        <button class="btn btn-primary"><i data-lucide="check"></i> Approve</button>
+        <button class="btn btn-primary" id="approve"><i data-lucide="check"></i> Approve</button>
       </div>
 
       <div class="ed">
         <article class="doc fade" style="animation-delay:.05s">
           <header class="doc-cover">
+            <div class="seal" id="seal"><div><b>APPROVED</b><span>Ada Okoye<br>30 December 2026</span></div></div>
             <div class="by">KOYA TALENT</div>
             <div class="pre">Proposal for</div>
             <h1>Mr Junaid</h1>
@@ -424,12 +451,16 @@ const COVERS = [
 ];
 const cover = ([co, t, c]) => `<div class="cover" style="--c:${c}"><div class="by">KOYA TALENT</div><div class="rule"></div><div class="ttl">${co}</div><div class="sub">${t}</div><div class="foot"><span>Proposal</span><span>Approved</span></div></div>`;
 document.querySelectorAll("[data-covers]").forEach((t) => { t.innerHTML = [...COVERS, ...COVERS].map(cover).join(""); });
+function countUp(root){root.querySelectorAll("[data-count]").forEach((el)=>{if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;const end=+el.dataset.count,t0=performance.now();const tick=(t)=>{const p=Math.min(1,(t-t0)/700);el.textContent=Math.round(end*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(tick)};requestAnimationFrame(tick)})}
+countUp(document);
+document.getElementById("approve").addEventListener("click",()=>{const s=document.getElementById("seal");s.classList.remove("stamp");void s.offsetWidth;s.classList.add("stamp");window.scrollTo({top:0,behavior:"smooth"})});
 document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-go]");
   if (!el) return;
   e.preventDefault();
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === el.dataset.go));
   window.scrollTo(0, 0);
+  countUp(document.querySelector(".view.on"));
 });
 lucide.createIcons();
 </script>
