@@ -135,6 +135,8 @@ const namesOf = (p: ProposalRow): NameFacts => ({
 class Log {
   failed = false;
   private checked = false;
+  /** When the action started: every event records how far in it was written, so a slow step can be found in the log. */
+  private readonly started = Date.now();
   constructor(private readonly proposalId: string | null, private readonly actorId: string, private readonly db?: Db) {}
   async event(e: Omit<EventInput, "proposalId" | "actorId">) {
     // TEST MODE "logging": the first event of one action fails to write (checked once per action).
@@ -143,7 +145,7 @@ class Log {
       this.checked = true;
       if (await takeFlag(this.db, "logging", { proposalId: this.proposalId, actorId: this.actorId })) forceFailure = "TEST MODE: the activity log could not be written.";
     }
-    const r = await logEvent({ ...e, proposalId: this.proposalId, actorId: this.actorId }, { forceFailure });
+    const r = await logEvent({ ...e, detail: { ...(e.detail ?? {}), elapsed_ms: Date.now() - this.started }, proposalId: this.proposalId, actorId: this.actorId }, { forceFailure });
     if (!r.logged) this.failed = true;
   }
   result<T>(r: Result<T>): Result<T> {
@@ -259,14 +261,14 @@ export async function dismissFactFlag(
   const reason = rawReason.trim();
   if (reason.length < 5) return { ok: false, message: "Write why this value is right (at least a few words), so the approver can see it." };
   if (reason.length > 500) return { ok: false, message: "Keep the reason under 500 characters." };
-  const p = await loadProposal(db, proposalId);
+  // Proposal and sections in one round trip (speed pass after the side-panel test).
+  const [p, sections] = await Promise.all([loadProposal(db, proposalId), loadSections(db, proposalId)]);
   if (!p) return { ok: false, message: "This proposal does not exist." };
   const refusal = canDismissFlag(actorOf(user), factsOf(p));
   if (refusal) {
     await log.event({ type: "fact_dismiss_refused", status: "info", message: refusal });
     return log.result({ ok: false, message: refusal });
   }
-  const sections = await loadSections(db, proposalId);
   const now = await factFlagsNow(db, p, sections);
   if (!now.ok) return { ok: false, message: "The fact check could not load. Try again in a minute." };
   const key = keyOf(value);
@@ -733,7 +735,8 @@ export async function editSection(
   expectedVersion: number,
 ): Promise<Result<{ approvalCleared: boolean }>> {
   const log = new Log(proposalId, user.id, db);
-  const p = await loadProposal(db, proposalId);
+  // Proposal and sections in one round trip (speed pass after the side-panel test).
+  const [p, sections] = await Promise.all([loadProposal(db, proposalId), loadSections(db, proposalId)]);
   if (!p) return { ok: false, message: "This proposal does not exist." };
   const refusal = canEdit(actorOf(user), factsOf(p));
   if (refusal) {
@@ -745,7 +748,6 @@ export async function editSection(
   if (!content) return { ok: false, message: "A section cannot be empty. Write something, or mark it with [Needs input: ...]." };
   if (content.length > MAX_SECTION_CHARS) return { ok: false, message: `This section is too long: keep it under ${MAX_SECTION_CHARS.toLocaleString("en-GB")} characters.` };
 
-  const sections = await loadSections(db, proposalId);
   const section = sections.find((s) => s.id === sectionId);
   if (!section) return { ok: false, message: "This section does not exist." };
   if (section.content === content) return { ok: true, message: "No changes to save.", data: { approvalCleared: false } };
@@ -849,14 +851,14 @@ export async function restoreVersion(
   expectedVersion: number,
 ): Promise<Result> {
   const log = new Log(proposalId, user.id, db);
-  const p = await loadProposal(db, proposalId);
+  // Proposal and sections in one round trip (speed pass after the side-panel test).
+  const [p, sections] = await Promise.all([loadProposal(db, proposalId), loadSections(db, proposalId)]);
   if (!p) return { ok: false, message: "This proposal does not exist." };
   const refusal = canEdit(actorOf(user), factsOf(p));
   if (refusal) {
     await log.event({ type: "restore_refused", status: "info", message: refusal });
     return log.result({ ok: false, message: refusal });
   }
-  const sections = await loadSections(db, proposalId);
   const section = sections.find((s) => s.id === sectionId);
   if (!section) return { ok: false, message: "This section does not exist." };
   const label = section.key.replace(/_/g, " ");
@@ -929,14 +931,14 @@ export async function regenerateSection(
   if (instruction.length < MIN_INSTRUCTION_CHARS) return { ok: false, message: "Say what Claude should change in this section." };
   if (instruction.length > REVISE_MAX_INSTRUCTION) return { ok: false, message: `Keep the instruction under ${REVISE_MAX_INSTRUCTION} characters.` };
 
-  const p = await loadProposal(db, proposalId);
+  // Proposal and sections in one round trip (speed pass after the side-panel test).
+  const [p, sections] = await Promise.all([loadProposal(db, proposalId), loadSections(db, proposalId)]);
   if (!p) return { ok: false, message: "This proposal does not exist." };
   const refusal = canRegenerate(actorOf(user), factsOf(p));
   if (refusal) {
     await log.event({ type: "regenerate_refused", status: "info", message: refusal, detail: { status: p.status } });
     return log.result({ ok: false, message: refusal });
   }
-  const sections = await loadSections(db, proposalId);
   const section = sections.find((s) => s.id === sectionId);
   if (!section) return { ok: false, message: "This section does not exist." };
   const label = section.key.replace(/_/g, " ");
@@ -1047,9 +1049,9 @@ const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export async function submitForApproval(db: Db, user: CurrentUser, proposalId: string): Promise<Result> {
   const log = new Log(proposalId, user.id, db);
-  const p = await loadProposal(db, proposalId);
+  // Proposal and sections in one round trip (speed pass after the side-panel test).
+  const [p, sections] = await Promise.all([loadProposal(db, proposalId), loadSections(db, proposalId)]);
   if (!p) return { ok: false, message: "This proposal does not exist." };
-  const sections = await loadSections(db, proposalId);
   const gaps = sections.flatMap((s) => findNeedsInput(s.content));
   const { data: lastComment, error: commentError } = await db
     .from("approval_comments")
@@ -1110,14 +1112,14 @@ export async function submitForApproval(db: Db, user: CurrentUser, proposalId: s
  */
 export async function approveProposal(db: Db, user: CurrentUser, proposalId: string, reviewedFingerprint: string | null = null): Promise<Result> {
   const log = new Log(proposalId, user.id, db);
-  const p = await loadProposal(db, proposalId);
+  // Both reads at once: one round trip instead of two (side-panel: Approve took over 7 s).
+  const [p, sections] = await Promise.all([loadProposal(db, proposalId), loadSections(db, proposalId)]);
   if (!p) return { ok: false, message: "This proposal does not exist." };
   const refusal = canApprove(actorOf(user), factsOf(p));
   if (refusal) {
     await log.event({ type: "approve_refused", status: "info", message: refusal });
     return log.result({ ok: false, message: refusal });
   }
-  const sections = await loadSections(db, proposalId);
   if (sections.length !== SECTION_KEYS.length) return { ok: false, message: "This proposal is missing sections. Generate it again." };
   const gaps = sections.flatMap((s) => findNeedsInput(s.content));
   if (gaps.length) {
@@ -1221,7 +1223,8 @@ export async function sendToClient(
   options: { appBaseUrl: string; confirmedNotSent?: boolean },
 ): Promise<Result> {
   const log = new Log(proposalId, user.id, db);
-  const p = await loadProposal(db, proposalId);
+  // Proposal and sections in one round trip (speed pass after the side-panel test).
+  const [p, sections] = await Promise.all([loadProposal(db, proposalId), loadSections(db, proposalId)]);
   if (!p) return { ok: false, message: "This proposal does not exist." };
 
   const refuse = async (message: string, detail: Record<string, unknown> = {}) => {
@@ -1242,7 +1245,6 @@ export async function sendToClient(
   }
   const recipient = mailConfig.override ?? p.client_email;
 
-  const sections = await loadSections(db, proposalId);
   const fingerprint = contentFingerprint(sections);
   if (!p.approved_fingerprint || fingerprint !== p.approved_fingerprint) {
     return refuse("The content changed after approval. It must be approved again before sending.", { reason: "fingerprint_mismatch" });

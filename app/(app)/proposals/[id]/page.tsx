@@ -325,7 +325,7 @@ async function Editor({ params }: { params: Params }) {
       )}
 
       {/* Top bar: where you are, the status, the contents, who you are, and the one action that matters. */}
-      <div className="sticky top-14 z-20 flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-line bg-[#FAFAF8]/95 px-4 py-2.5 backdrop-blur sm:px-7 md:top-0">
+      <div className="sticky top-[calc(3.5rem+var(--banner-h,0px))] z-20 flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-line bg-[#FAFAF8]/95 px-4 py-2.5 backdrop-blur sm:px-7 md:top-[var(--banner-h,0px)]">
         <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-faint">
           <Link href="/proposals" className="hover:text-ink">
             Proposals

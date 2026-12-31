@@ -282,6 +282,10 @@ Edge cases Tested in `10-edge-case-coverage.md`: **E3, E4, E8, E9, E10, E15, E17
 
 - Final link sweep in a private window
 
+- **Carried over from the Phase 4a side-panel test (Mo, 31 Dec), must be closed before the Loom:**
+  - Speed: Approve took over 7 s. Done on 31 Dec: proposal and sections are read in one round trip in seven actions, and every Activity entry now records `elapsed_ms`. Still to do: put the Vercel functions in the same region as the Supabase database (`regions` in `vercel.json`; the functions run in Washington, `iad1`), then time Approve, Submit and Send again from the `elapsed_ms` values and record the before and after here.
+  - TEST MODE banner: done on 31 Dec, the red banner stays pinned while the page scrolls and the editor bar moves down under it. Re-check on a phone-width window with the side panel.
+
 &nbsp;
 
 ---

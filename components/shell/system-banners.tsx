@@ -4,6 +4,7 @@
 // Read on the server with the admin client. If the flags cannot be read the banner says so, because a
 // silent banner could hide an armed failure.
 import Link from "next/link";
+import { BannerDock } from "@/components/shell/banner-dock";
 import { AlertIcon } from "@/components/ui/icons";
 import { getAuthState } from "@/lib/auth";
 import { mailSettings } from "@/lib/email/send";
@@ -27,18 +28,22 @@ export async function SystemBanners() {
 
   return (
     <>
-      {flags === null && (
-        <Banner tone="bad" label="TEST MODE status unknown">
-          The app could not check whether a TEST MODE failure is armed. {isAdmin ? <HealthLink /> : "Tell an admin."}
-        </Banner>
+      {(flags === null || flags.length > 0) && (
+        <BannerDock>
+          {flags === null && (
+            <Banner tone="bad" label="TEST MODE status unknown">
+              The app could not check whether a TEST MODE failure is armed. {isAdmin ? <HealthLink /> : "Tell an admin."}
+            </Banner>
+          )}
+          {flags?.map((f) => (
+            <Banner key={f.id} tone="bad" label="TEST MODE">
+              {TEST_KIND_LABELS[f.failure_kind].title}: the next {TEST_KIND_LABELS[f.failure_kind].next} will fail on purpose. Ends by{" "}
+              {new Date(f.expires_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone })} or after one use.{" "}
+              {isAdmin && <HealthLink />}
+            </Banner>
+          ))}
+        </BannerDock>
       )}
-      {flags?.map((f) => (
-        <Banner key={f.id} tone="bad" label="TEST MODE">
-          {TEST_KIND_LABELS[f.failure_kind].title}: the next {TEST_KIND_LABELS[f.failure_kind].next} will fail on purpose. Ends by{" "}
-          {new Date(f.expires_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone })} or after one use.{" "}
-          {isAdmin && <HealthLink />}
-        </Banner>
-      ))}
       {inbox.override && (
         <Banner tone="tint" label="Test inbox on">
           Client emails go to {inbox.override}, not the address on the proposal.
