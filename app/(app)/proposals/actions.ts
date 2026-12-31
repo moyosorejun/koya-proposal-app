@@ -4,6 +4,7 @@
 // E26), then hands over to lib/proposal/service.ts, which re-checks the role and status.
 import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { authorizeAction } from "@/lib/auth";
 import { makeClaude } from "@/lib/ai/client";
@@ -30,6 +31,7 @@ import {
 import { createAdminClient } from "@/lib/supabase/admin";
 import { extractDocument, MAX_TEXT_CHARS, MAX_UPLOAD_BYTES } from "@/lib/documents/extract";
 import { logEvent } from "@/lib/events";
+import { notify, type NotifyKind } from "@/lib/notify";
 
 export type ActionState = { ok: boolean | null; message: string; at?: number };
 export type IntakeState = { error: string | null; fieldErrors: FieldErrors; values: Record<string, string>; at?: number };
@@ -43,6 +45,35 @@ function done(r: Result<unknown>, proposalId: string): ActionState {
   revalidatePath(`/proposals/${proposalId}`);
   refresh();
   return toState(r);
+}
+
+/**
+ * A24: the notification goes out after the answer has been sent to the browser, so it never slows
+ * down or blocks the step itself. Any failure is logged on the proposal as notification_failed (E46).
+ */
+function notifyLater(kind: NotifyKind, proposalId: string, actor: { id: string; fullName: string }) {
+  after(async () => {
+    const db = createAdminClient();
+    const { data: p, error } = await db.from("proposals").select("id, company_name, client_name, created_by").eq("id", proposalId).maybeSingle();
+    let appBaseUrl: string | null = null;
+    try {
+      appBaseUrl = appEnv().APP_BASE_URL;
+    } catch {
+      appBaseUrl = null;
+    }
+    if (error || !p || !appBaseUrl) {
+      await logEvent({
+        type: "notification_failed",
+        status: "error",
+        message: `The ${kind.replace("_", " ")} notification was not sent: ${!appBaseUrl ? "APP_BASE_URL is not set on the server" : "the proposal could not be read"}. The step itself worked.`,
+        proposalId,
+        actorId: actor.id,
+        detail: { kind, error: error?.message ?? null },
+      }).catch(() => undefined);
+      return;
+    }
+    await notify(db, kind, p, { actorId: actor.id, actorName: actor.fullName, appBaseUrl });
+  });
 }
 
 async function signedIn() {
@@ -201,7 +232,9 @@ export async function submitAction(_prev: ActionState, formData: FormData): Prom
   if (s.error) return s.error;
   const id = uuid.safeParse(formData.get("proposalId"));
   if (!id.success) return { ok: false, message: "Unknown proposal." };
-  return done(await submitForApproval(createAdminClient(), s.user, id.data), id.data);
+  const r = await submitForApproval(createAdminClient(), s.user, id.data);
+  if (r.ok) notifyLater("submitted", id.data, s.user);
+  return done(r, id.data);
 }
 
 export async function approveAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -210,7 +243,9 @@ export async function approveAction(_prev: ActionState, formData: FormData): Pro
   const id = uuid.safeParse(formData.get("proposalId"));
   if (!id.success) return { ok: false, message: "Unknown proposal." };
   const reviewed = String(formData.get("reviewedFingerprint") ?? "");
-  return done(await approveProposal(createAdminClient(), s.user, id.data, /^[0-9a-f]{64}$/.test(reviewed) ? reviewed : null), id.data);
+  const r = await approveProposal(createAdminClient(), s.user, id.data, /^[0-9a-f]{64}$/.test(reviewed) ? reviewed : null);
+  if (r.ok) notifyLater("approved", id.data, s.user);
+  return done(r, id.data);
 }
 
 export async function requestChangesAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -219,7 +254,9 @@ export async function requestChangesAction(_prev: ActionState, formData: FormDat
   const id = uuid.safeParse(formData.get("proposalId"));
   if (!id.success) return { ok: false, message: "Unknown proposal." };
   const comment = String(formData.get("comment") ?? "");
-  return done(await requestChanges(createAdminClient(), s.user, id.data, comment), id.data);
+  const r = await requestChanges(createAdminClient(), s.user, id.data, comment);
+  if (r.ok) notifyLater("changes_requested", id.data, s.user);
+  return done(r, id.data);
 }
 
 // ------------------------------------------------------------------ send

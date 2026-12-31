@@ -8,7 +8,9 @@ import { ApprovalSeal } from "@/components/ui/approval-seal";
 import { buttonClasses } from "@/components/ui/button";
 import { BrandMark, DownloadIcon } from "@/components/ui/icons";
 import { Skeleton } from "@/components/ui/skeleton";
+import { appEnv } from "@/lib/env";
 import { logEvent } from "@/lib/events";
+import { notify } from "@/lib/notify";
 import { loadClientView, logExpiredOnce, recordClientView } from "@/lib/proposal/client-view";
 import { formatCallDate } from "@/lib/proposal/placeholders";
 import { DOCUMENT_LAYOUT, type SectionKey } from "@/lib/proposal/sections";
@@ -103,7 +105,19 @@ async function ClientProposal({ params }: { params: Params }) {
   }
   after(async () => {
     try {
-      await recordClientView(createAdminClient(), p.id, { isTeamMember, userAgent });
+      const db = createAdminClient();
+      const view = await recordClientView(db, p.id, { isTeamMember, userAgent });
+      // A24: the owner hears about the first real client view only (later views just add to the count).
+      if (view.counted && view.firstView) {
+        let appBaseUrl: string | null = null;
+        try {
+          appBaseUrl = appEnv().APP_BASE_URL;
+        } catch {
+          appBaseUrl = null;
+        }
+        if (appBaseUrl) await notify(db, "client_viewed", p, { actorId: null, appBaseUrl });
+        else await logEvent({ type: "notification_failed", status: "error", message: "The client-viewed notification was not sent: APP_BASE_URL is not set on the server.", proposalId: p.id });
+      }
     } catch (err) {
       await logEvent({ type: "client_view_log_failed", status: "error", message: "A client view could not be counted.", proposalId: p.id, detail: { error: err } });
     }

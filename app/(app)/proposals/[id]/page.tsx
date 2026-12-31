@@ -11,6 +11,7 @@ import { ChevronRightIcon } from "@/components/ui/icons";
 import { Initials } from "@/components/ui/person";
 import { RefreshButton } from "@/components/ui/refresh-button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Chip } from "@/components/ui/chip";
 import { StatusChip } from "@/components/ui/status-chip";
 import { requireUser } from "@/lib/auth";
 import { recoverStuckQuietly } from "@/lib/proposal/watchdog";
@@ -336,6 +337,14 @@ async function Editor({ params }: { params: Params }) {
           </span>
         </nav>
         <StatusChip status={status} changesRequested={changesRequested} uncertain={uncertain} />
+        {/* A23 / E44: did the client open it? Team members' own visits are never counted. */}
+        {status === "sent" && (
+          <Chip tone={p.first_viewed_at ? "success" : "neutral"}>
+            {p.first_viewed_at
+              ? `Viewed ${relativeTime(p.first_viewed_at, now, timeZone).toLowerCase()}${p.view_count > 1 ? ` · ${p.view_count} views` : ""}`
+              : "Not opened yet"}
+          </Chip>
+        )}
         <ContentsMenu items={contents} />
         <span className="ml-auto hidden text-[13px] whitespace-nowrap text-faint lg:inline">
           {roleVerb({ role: user.role, isOwner, status })} <b className="font-semibold text-ink">{user.fullName}</b>
