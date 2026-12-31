@@ -15,7 +15,7 @@ const NAV: Array<NavItem & { ready: boolean; adminOnly?: boolean }> = [
   { href: "/proposals", label: "Proposals", icon: "proposals", ready: true, group: "main" },
   // Approvals is the dashboard filtered to "Awaiting approval": a real link, not a second page to maintain.
   { href: "/proposals?tab=awaiting", label: "Approvals", icon: "approvals", ready: true, group: "main" },
-  { href: "/terms", label: "Standard terms", icon: "terms", ready: false, group: "workspace" }, // Phase 3 (D42)
+  { href: "/terms", label: "Standard terms", icon: "terms", ready: true, group: "workspace" }, // Phase 3 (D42): everyone reads, admins edit
   { href: "/admin/health", label: "Health", icon: "health", ready: false, adminOnly: true, group: "workspace" }, // Phase 4
 ];
 

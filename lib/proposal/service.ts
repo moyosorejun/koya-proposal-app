@@ -6,7 +6,7 @@
 //  4. writes an event for success, refusal and failure (rule 6).
 // Writes use the secret-key client (D17); signed-in users can only read.
 import "server-only";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CurrentUser } from "@/lib/auth";
 import { logEvent, type EventInput } from "@/lib/events";
@@ -14,7 +14,8 @@ import { withRetry } from "@/lib/retry";
 import { generateProposal, type CallRecord, type MessagesClient } from "@/lib/ai/generate";
 import { REVISE_MAX_INSTRUCTION } from "@/lib/ai/prompt";
 import { reviseSection } from "@/lib/ai/revise";
-import type { Intake } from "@/lib/intake";
+import { cleanFill, fillFromDocument, type FillField } from "@/lib/ai/fill";
+import { LIMITS, type Intake } from "@/lib/intake";
 import { isProposalStatus, type ProposalStatus } from "@/lib/status";
 import { clientEmailHtml, clientEmailSubject, clientEmailText } from "@/lib/email/client-email";
 import { sendMail } from "@/lib/email/send";
@@ -248,7 +249,15 @@ export async function dismissFactFlag(
 
 // ---------------------------------------------------------------- create
 
-export async function createProposal(db: Db, user: CurrentUser, intake: Intake, supportingText: string): Promise<Result<{ id: string }>> {
+export type UploadedDocument = { filename: string; text: string };
+
+export async function createProposal(
+  db: Db,
+  user: CurrentUser,
+  intake: Intake,
+  supportingText: string,
+  document: UploadedDocument | null = null,
+): Promise<Result<{ id: string }>> {
   const log = new Log(null, user.id);
   let id: string;
   try {
@@ -293,7 +302,93 @@ export async function createProposal(db: Db, user: CurrentUser, intake: Intake, 
       return plog.result({ ok: true, message: "Proposal saved, but the supporting notes could not be saved. Add them again before generating.", data: { id } });
     }
   }
+  // D46: an uploaded document keeps only its text and name. It is supporting material like the notes.
+  if (document) {
+    try {
+      await write(() =>
+        db
+          .from("supporting_materials")
+          .insert({ proposal_id: id, kind: "file", filename: document.filename, extracted_text: document.text, created_by: user.id })
+          .select("id")
+          .single(),
+      );
+      await plog.event({ type: "supporting_material_added", status: "success", message: `Uploaded document ${document.filename} added (${document.text.length} characters).`, detail: { filename: document.filename } });
+    } catch (err) {
+      await plog.event({ type: "supporting_material_failed", status: "error", message: `The uploaded document ${document.filename} could not be saved.`, detail: { error: err } });
+      return plog.result({ ok: true, message: "Proposal saved, but the uploaded document could not be saved. Its facts are only in the fields you filled.", data: { id } });
+    }
+  }
   return plog.result({ ok: true, message: "Proposal saved.", data: { id } });
+}
+
+// ---------------------------------------------------------------- fill from document (D46)
+
+/** A person can fill from the same document once, and from at most this many documents a day (cost control, rule 9). */
+export const MAX_FILLS_PER_DAY = 20;
+
+export async function fillIntakeFromDocument(
+  db: Db,
+  user: CurrentUser,
+  rawText: string,
+  filename: string,
+  makeAi: AiFactory,
+): Promise<Result<{ fields: Partial<Record<FillField, string>> }>> {
+  const log = new Log(null, user.id);
+  const text = rawText.trim();
+  if (!text) return { ok: false, message: "Upload a document first." };
+  if (text.length > LIMITS.supporting_text) return { ok: false, message: "This document is too long to fill from. Upload a shorter one." };
+  const hash = createHash("sha256").update(text).digest("hex");
+
+  // One fill per document (D46): the same text cannot be sent to Claude twice by this person.
+  const [{ data: earlier, error: earlierError }, { count, error: countError }] = await Promise.all([
+    db.from("proposal_events").select("id").eq("type", "document_filled").eq("actor_id", user.id).contains("detail", { sha256: hash }).limit(1),
+    db
+      .from("ai_calls")
+      .select("id", { count: "exact", head: true })
+      .eq("purpose", "fill")
+      .eq("created_by", user.id)
+      .gte("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()),
+  ]);
+  if (earlierError || countError) return { ok: false, message: "Could not check earlier fills. Try again in a minute, or type the fields by hand." };
+  if (earlier && earlier.length > 0) return { ok: false, message: "This document was already used to fill a form. Edit the fields by hand, or upload a different document." };
+  if ((count ?? 0) >= MAX_FILLS_PER_DAY) {
+    await log.event({ type: "fill_refused", status: "info", message: `${user.fullName} reached the daily limit of ${MAX_FILLS_PER_DAY} document fills.` });
+    return log.result({ ok: false, message: `You have filled from ${MAX_FILLS_PER_DAY} documents today, the daily limit. Type the fields by hand.` });
+  }
+
+  let ai: ReturnType<AiFactory>;
+  try {
+    ai = makeAi();
+  } catch {
+    await log.event({ type: "fill_failed", status: "error", message: "Fill from document: the AI service is not configured." });
+    return log.result({ ok: false, message: "AI service not configured, contact an admin. Type the fields by hand. Nothing was charged." });
+  }
+  let result: Awaited<ReturnType<typeof fillFromDocument>>;
+  try {
+    result = await fillFromDocument({ client: ai.client, model: ai.model, documentText: text });
+  } catch (err) {
+    await log.event({ type: "fill_failed", status: "error", message: "Fill from document stopped on an unexpected error.", detail: { error: err } });
+    return log.result({ ok: false, message: "The document could not be read by the AI. Type the fields by hand, or try again." });
+  }
+  await writeAiCalls(db, null, user.id, result.calls, log);
+  const spend = result.calls.reduce((sum, c) => sum + c.cost_usd, 0);
+  if (!result.ok) {
+    await log.event({ type: "fill_failed", status: "error", message: `Fill from ${filename} failed: ${result.message}`, detail: { code: result.errorCode, cost_usd: spend, sha256: hash } });
+    return log.result({ ok: false, message: `${result.message}` });
+  }
+  const fields = cleanFill(result.output.fields);
+  const names = Object.keys(fields);
+  await log.event({
+    type: "document_filled",
+    status: "success",
+    message: `${user.fullName} filled ${names.length} of 6 fields from ${filename}. Estimated cost $${spend.toFixed(4)}.`,
+    detail: { sha256: hash, filename, fields: names, cost_usd: spend, model: ai.model },
+  });
+  return log.result({
+    ok: true,
+    message: names.length ? `Filled ${names.length} of 6 fields from ${filename}. Check each one before you generate.` : `${filename} did not contain the project details. Type them by hand.`,
+    data: { fields },
+  });
 }
 
 // ---------------------------------------------------------------- generate
@@ -1148,4 +1243,38 @@ export async function manageClientLink(db: Db, user: CurrentUser, proposalId: st
     detail: { expires_at: expires.toISOString(), previous: p.expires_at },
   });
   return log.result({ ok: true, message: `Link open until ${formatCallDate(expires.toISOString().slice(0, 10))}` });
+}
+
+// ---------------------------------------------------------------- standard terms (D42)
+
+export type TermInput = { id: string | null; label: string; body: string; position: number; active: boolean };
+
+/** Admins only. Terms are offered on the intake and count as inputs for the fact check. */
+export async function saveStandardTerm(db: Db, user: CurrentUser, input: TermInput): Promise<Result> {
+  const log = new Log(null, user.id);
+  if (!user.isAdmin) {
+    await log.event({ type: "terms_refused", status: "info", message: `${user.fullName} tried to change the standard terms without admin rights.` });
+    return log.result({ ok: false, message: "Only an admin can change the standard terms." });
+  }
+  const label = input.label.replace(/\s+/g, " ").trim();
+  const body = input.body.replace(/\r\n?/g, "\n").trim();
+  if (!label || label.length > 60) return { ok: false, message: "Give the term a short name (up to 60 characters)." };
+  if (!body || body.length > 500) return { ok: false, message: "Write the term in up to 500 characters." };
+  if (!Number.isInteger(input.position) || input.position < 1 || input.position > 50) return { ok: false, message: "The order must be a number from 1 to 50." };
+  const row = { label, body, position: input.position, active: input.active, updated_by: user.id };
+
+  const { data, error } = input.id
+    ? await db.from("standard_terms").update(row).eq("id", input.id).select("id")
+    : await db.from("standard_terms").insert(row).select("id");
+  if (error || !data || data.length === 0) {
+    await log.event({ type: "terms_update_failed", status: "error", message: `Could not save the standard term "${label}".`, detail: { error: error?.message } });
+    return log.result({ ok: false, message: "The term could not be saved. Reload the page and try again." });
+  }
+  await log.event({
+    type: "terms_updated",
+    status: "success",
+    message: `${user.fullName} ${input.id ? "updated" : "added"} the standard term "${label}"${input.active ? "" : " (switched off)"}.`,
+    detail: { label, body, position: input.position, active: input.active },
+  });
+  return log.result({ ok: true, message: input.id ? "Term saved" : "Term added" });
 }

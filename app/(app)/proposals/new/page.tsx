@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { ChevronRightIcon } from "@/components/ui/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
 import { IntakeForm } from "./intake-form";
 
 export const metadata: Metadata = { title: "New proposal | Koya Proposals" };
@@ -59,6 +60,9 @@ function FormSkeleton() {
 
 async function FormForUser() {
   const user = await requireUser();
+  // D42: the active standard terms, offered on the Commercials step. If they cannot load, the form still works without them.
+  const db = await createClient();
+  const { data: terms } = await db.from("standard_terms").select("id, label, body").eq("active", true).order("position").order("label");
   // Salesperson name defaults to the signed-in user, and stays editable (A3, D3).
-  return <IntakeForm defaultSalesperson={user.fullName} />;
+  return <IntakeForm defaultSalesperson={user.fullName} terms={(terms ?? []) as { id: string; label: string; body: string }[]} />;
 }

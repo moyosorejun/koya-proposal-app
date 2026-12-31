@@ -11,6 +11,7 @@ import { cn } from "@/lib/cn";
 import { FIELD_EXAMPLES, FIELD_HINTS, FIELD_LABELS, latestAllowedCallDate, LIMITS, REQUIRED_FIELDS, type FieldErrors, type IntakeField } from "@/lib/intake";
 import { DRAFT_KEY, filledCount, hasTyping, firstStepWithError, parseDraft, readiness, STEPS, validateStep, type FormField, type StepIndex } from "@/lib/intake-steps";
 import { createAndGenerate, type IntakeState } from "../actions";
+import { DocumentUpload, type UploadedDoc } from "./document-upload";
 
 const initial: IntakeState = { error: null, fieldErrors: {}, values: {} };
 /** Today in the person's own time zone, as YYYY-MM-DD: the latest date the picker offers. */
@@ -22,11 +23,13 @@ const noSubscribe = () => () => {};
 
 const MULTILINE: FormField[] = ["client_needs_summary", "project_scope", "goals_and_objectives", "recommended_services", "proposed_timeline", "estimated_pricing", "supporting_text"];
 
-export function IntakeForm({ defaultSalesperson }: { defaultSalesperson: string }) {
+export type TermPick = { id: string; label: string; body: string };
+
+export function IntakeForm({ defaultSalesperson, terms = [] }: { defaultSalesperson: string; terms?: TermPick[] }) {
   const [state, formAction, pending] = useActionState(createAndGenerate, initial);
   const start = state.at ? state.values : { salesperson_name: defaultSalesperson };
   // A refused submit re-creates the form with the values the server sent back.
-  return <IntakeFormBody key={state.at ?? "fresh"} state={state} start={start} formAction={formAction} pending={pending} defaultSalesperson={defaultSalesperson} />;
+  return <IntakeFormBody key={state.at ?? "fresh"} state={state} start={start} formAction={formAction} pending={pending} defaultSalesperson={defaultSalesperson} terms={terms} />;
 }
 
 function IntakeFormBody({
@@ -35,7 +38,9 @@ function IntakeFormBody({
   formAction,
   pending,
   defaultSalesperson,
+  terms,
 }: {
+  terms: TermPick[];
   state: IntakeState;
   start: Record<string, string>;
   formAction: (fd: FormData) => void;
@@ -50,6 +55,9 @@ function IntakeFormBody({
   const [clientErrors, setClientErrors] = useState<FieldErrors>({});
   const [restored, setRestored] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [doc, setDoc] = useState<UploadedDoc | null>(null);
+  /** Fields Claude filled from the document, and from which file: shown with a "check it" hint. */
+  const [filledFrom, setFilledFrom] = useState<Record<string, string>>({});
   const confirmed = useRef(false);
   const moved = useRef(false);
   const seconds = useElapsedSeconds(pending);
@@ -90,6 +98,26 @@ function IntakeFormBody({
     if (moved.current) headingRef.current?.focus();
     moved.current = true;
   }, [step]);
+
+  /** Fill from document: only empty fields change, so nothing the salesperson typed is overwritten. */
+  const applyFill = (fields: Record<string, string>, filename: string): number => {
+    const take = Object.entries(fields).filter(([f, v]) => v && !(values[f] ?? "").trim());
+    if (take.length === 0) return 0;
+    setValues((v) => ({ ...v, ...Object.fromEntries(take) }));
+    setFilledFrom((m) => ({ ...m, ...Object.fromEntries(take.map(([f]) => [f, filename])) }));
+    setFieldsKey((k) => k + 1);
+    return take.length;
+  };
+
+  /** D42: a standard term is added to the pricing field as written, once. */
+  const addTerm = (t: TermPick) => {
+    const current = (values.estimated_pricing ?? "").trim();
+    if (current.includes(t.body)) return;
+    const next = (current ? `${current}\n${t.body}` : t.body).slice(0, LIMITS.estimated_pricing);
+    setValues((v) => ({ ...v, estimated_pricing: next }));
+    setFieldsKey((k) => k + 1);
+    focusField("estimated_pricing");
+  };
 
   const errorFor = (f: FormField) => clientErrors[f as IntakeField] ?? state.fieldErrors[f as IntakeField];
 
@@ -164,6 +192,12 @@ function IntakeFormBody({
       }}
       className="flex flex-col gap-6"
     >
+      {doc && (
+        <>
+          <input type="hidden" name="document_name" value={doc.filename} />
+          <input type="hidden" name="document_text" value={doc.text} />
+        </>
+      )}
       {/* Step indicator: three steps, each one a button; going forward checks the steps before it. */}
       <ol className="grid grid-cols-3 gap-2" aria-label="Steps">
         {STEPS.map((s, i) => {
@@ -224,6 +258,33 @@ function IntakeFormBody({
               </p>
             </div>
             <div className={cn("grid gap-5", i === 0 && "sm:grid-cols-2")}>
+              {i === 0 && <DocumentUpload doc={doc} onDoc={setDoc} onFill={applyFill} disabled={pending} />}
+              {i === 2 && terms.length > 0 && (
+                <div>
+                  <p className="text-[13.5px] font-semibold text-ink">Standard terms</p>
+                  <p className="text-[13px] text-faint">Click to add one to the pricing field, exactly as written. Edit it there if this client agreed something different.</p>
+                  <ul className="mt-2 flex flex-wrap gap-2" aria-label="Standard terms">
+                    {terms.map((t) => {
+                      const added = (values.estimated_pricing ?? "").includes(t.body);
+                      return (
+                        <li key={t.id}>
+                          <button
+                            type="button"
+                            disabled={pending || added}
+                            aria-pressed={added}
+                            title={t.body}
+                            onClick={() => addTerm(t)}
+                            className="rounded-full border border-line-strong px-3 py-1 text-[13px] font-medium text-soft hover:border-field hover:text-ink aria-pressed:border-primary aria-pressed:bg-tint aria-pressed:text-primary"
+                          >
+                            {added ? "Added: " : "+ "}
+                            {t.label}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
               {(s.fields as readonly FormField[]).map((f) =>
                 f === "supporting_text" ? (
                   <Field
@@ -245,7 +306,7 @@ function IntakeFormBody({
                     name={f}
                     label={FIELD_LABELS[f]}
                     requiredNote={REQUIRED_FIELDS.includes(f)}
-                    hint={FIELD_HINTS[f]}
+                    hint={filledFrom[f] ? `Filled from ${filledFrom[f]} by Claude: check it against the document before you generate.` : FIELD_HINTS[f]}
                     placeholder={FIELD_EXAMPLES[f] || undefined}
                     multiline={MULTILINE.includes(f) ? true : undefined}
                     type={f === "client_email" ? "email" : f === "date_of_call" ? "date" : "text"}

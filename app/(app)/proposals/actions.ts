@@ -15,16 +15,20 @@ import {
   createProposal,
   dismissFactFlag,
   editSection,
+  fillIntakeFromDocument,
   manageClientLink,
   generateDraft,
   regenerateSection,
   requestChanges,
+  saveStandardTerm,
   restoreVersion,
   sendToClient,
   submitForApproval,
   type Result,
 } from "@/lib/proposal/service";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { extractDocument, MAX_TEXT_CHARS, MAX_UPLOAD_BYTES } from "@/lib/documents/extract";
+import { logEvent } from "@/lib/events";
 
 export type ActionState = { ok: boolean | null; message: string; at?: number };
 export type IntakeState = { error: string | null; fieldErrors: FieldErrors; values: Record<string, string>; at?: number };
@@ -58,8 +62,12 @@ export async function createAndGenerate(_prev: IntakeState, formData: FormData):
     return { error: "Some fields need attention. Nothing was generated.", fieldErrors: parsed.errors, values: parsed.values, at: Date.now() };
   }
 
+  // D46: an uploaded document travels as its extracted text and name (never the file itself).
+  const doc = z
+    .object({ filename: z.string().trim().min(1).max(120), text: z.string().trim().min(1).max(MAX_TEXT_CHARS) })
+    .safeParse({ filename: formData.get("document_name"), text: formData.get("document_text") });
   const db = createAdminClient();
-  const created = await createProposal(db, auth.user, parsed.intake, parsed.supportingText);
+  const created = await createProposal(db, auth.user, parsed.intake, parsed.supportingText, doc.success ? doc.data : null);
   if (!created.ok || !created.data) {
     return { error: created.message, fieldErrors: {}, values: { ...parsed.intake, supporting_text: parsed.supportingText }, at: Date.now() };
   }
@@ -219,4 +227,74 @@ export async function clientLinkAction(_prev: ActionState, formData: FormData): 
     .safeParse({ proposalId: formData.get("proposalId"), op: formData.get("op") });
   if (!input.success) return { ok: false, message: "The request could not be read. Reload the page and try again.", at: Date.now() };
   return done(await manageClientLink(createAdminClient(), s.user, input.data.proposalId, input.data.op), input.data.proposalId);
+}
+
+// ------------------------------------------------------------------ upload and fill from document (R4, D46, E10)
+
+export type DocumentState =
+  | { ok: true; filename: string; text: string; truncated: boolean; pages: number | null }
+  | { ok: false; message: string };
+
+/** Reads the text out of an uploaded file. Nothing is stored yet: the text is saved with the proposal. */
+export async function extractDocumentAction(formData: FormData): Promise<DocumentState> {
+  const auth = await authorizeAction();
+  if (!auth.ok) return { ok: false, message: auth.message };
+  const file = formData.get("file");
+  if (!(file instanceof File)) return { ok: false, message: "Choose a file first." };
+  const result =
+    file.size > MAX_UPLOAD_BYTES
+      ? await extractDocument({ name: file.name, size: file.size, bytes: new Uint8Array() })
+      : await extractDocument({ name: file.name, size: file.size, bytes: new Uint8Array(await file.arrayBuffer()) });
+  if (!result.ok) {
+    await logEvent({ proposalId: null, actorId: auth.user.id, type: "document_rejected", status: "info", message: `${auth.user.fullName} uploaded a document that was refused: ${result.message}`, detail: { code: result.code, size: file.size } });
+    return { ok: false, message: result.message };
+  }
+  await logEvent({
+    proposalId: null,
+    actorId: auth.user.id,
+    type: "document_uploaded",
+    status: "success",
+    message: `${auth.user.fullName} uploaded ${result.filename} (${result.text.length.toLocaleString("en-GB")} characters${result.pages ? `, ${result.pages} pages` : ""}).`,
+    detail: { kind: result.kind, pages: result.pages, truncated: result.truncated },
+  });
+  return { ok: true, filename: result.filename, text: result.text, truncated: result.truncated, pages: result.pages };
+}
+
+export type FillState = { ok: true; message: string; fields: Record<string, string> } | { ok: false; message: string };
+
+export async function fillFromDocumentAction(input: { text: string; filename: string }): Promise<FillState> {
+  const auth = await authorizeAction();
+  if (!auth.ok) return { ok: false, message: auth.message };
+  const parsed = z.object({ text: z.string().max(MAX_TEXT_CHARS), filename: z.string().max(120) }).safeParse(input);
+  if (!parsed.success) return { ok: false, message: "The document could not be read. Upload it again." };
+  const r = await fillIntakeFromDocument(createAdminClient(), auth.user, parsed.data.text, parsed.data.filename || "the document", makeClaude);
+  return r.ok ? { ok: true, message: r.message, fields: r.data?.fields ?? {} } : { ok: false, message: r.message };
+}
+
+// ------------------------------------------------------------------ standard terms (D42)
+
+export async function saveTermAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const auth = await authorizeAction({ admin: true });
+  if (!auth.ok) return { ok: false, message: auth.message, at: Date.now() };
+  const input = z
+    .object({
+      id: z.union([uuid, z.literal("")]),
+      label: z.string().max(200),
+      body: z.string().max(2000),
+      position: z.coerce.number().int(),
+      active: z.boolean(),
+    })
+    .safeParse({
+      id: formData.get("id") ?? "",
+      label: formData.get("label") ?? "",
+      body: formData.get("body") ?? "",
+      position: formData.get("position"),
+      active: formData.get("active") === "on",
+    });
+  if (!input.success) return { ok: false, message: "The term could not be read. Reload the page and try again.", at: Date.now() };
+  const r = await saveStandardTerm(createAdminClient(), auth.user, { ...input.data, id: input.data.id || null });
+  revalidatePath("/terms");
+  revalidatePath("/proposals/new");
+  refresh();
+  return toState(r);
 }
