@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${newsreader.variable} ${hanken.variable} h-full antialiased`}>
+    <html lang="en" suppressHydrationWarning className={`${newsreader.variable} ${hanken.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col bg-page text-ink">{children}</body>
     </html>
   );

@@ -39,15 +39,16 @@ function NavList({ items, active, onNavigate }: { items: NavItem[]; active: stri
           href={item.href}
           onClick={onNavigate}
           aria-current={isActive ? "page" : undefined}
+          title={item.label}
           className={cn(
-            "flex items-center gap-2.5 rounded-[6px] px-2.5 py-[7px] text-[14.5px] transition-colors",
+            "nav-center flex items-center gap-2.5 rounded-[6px] px-2.5 py-[7px] text-[14.5px] transition-colors",
             isActive ? "bg-tint font-semibold text-primary" : "font-medium text-soft hover:bg-hover hover:text-ink",
           )}
         >
           {ICONS[item.icon]}
-          {item.label}
+          <span className="nav-text">{item.label}</span>
           {item.count ? (
-            <span className="tabular ml-auto text-[12px] font-bold text-sun-ink" aria-label={`${item.count} waiting`}>
+            <span className="nav-text tabular ml-auto text-[12px] font-bold text-sun-ink" aria-label={`${item.count} waiting`}>
               {item.count}
             </span>
           ) : null}
@@ -60,7 +61,7 @@ function NavList({ items, active, onNavigate }: { items: NavItem[]; active: stri
       <ul className="flex flex-col gap-0.5">{main.map(link)}</ul>
       {workspace.length > 0 && (
         <>
-          <p className="px-2.5 pt-[18px] pb-1.5 text-[11.5px] font-semibold text-faint">Workspace</p>
+          <p className="nav-text px-2.5 pt-[18px] pb-1.5 text-[11.5px] font-semibold text-faint">Workspace</p>
           <ul className="flex flex-col gap-0.5">{workspace.map(link)}</ul>
         </>
       )}

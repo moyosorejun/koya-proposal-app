@@ -8,6 +8,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { PlusIcon } from "@/components/ui/icons";
 import { SignOutButton } from "@/components/shell/sign-out-button";
 import { SystemBanners } from "@/components/shell/system-banners";
+import { SIDEBAR_INIT_SCRIPT, SidebarToggle } from "@/components/shell/sidebar-toggle";
 import { Initials } from "@/components/ui/person";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToastProvider } from "@/components/ui/toast";
@@ -22,8 +23,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <ToastProvider>
       <TimeZoneSync />
-      <div className="grid min-h-full flex-1 md:grid-cols-[224px_minmax(0,1fr)]">
-        <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-surface px-3 py-[18px] md:flex">
+      {/* Applies a collapsed sidebar before the first paint (no jump). */}
+      <script dangerouslySetInnerHTML={{ __html: SIDEBAR_INIT_SCRIPT }} />
+      <div className="grid min-h-full flex-1 md:grid-cols-[var(--nav-w)_minmax(0,1fr)] md:transition-[grid-template-columns] md:duration-200">
+        <aside className="app-sidebar sticky top-0 hidden h-dvh flex-col overflow-hidden border-r border-line bg-surface px-3 py-[18px] md:flex">
           <SidebarBody />
         </aside>
 
@@ -52,12 +55,12 @@ function SidebarBody({ inSheet = false }: { inSheet?: boolean }) {
   return (
     <>
       {!inSheet && (
-        <Link href="/proposals" aria-label="Koya Proposals, go to proposals" className="mb-[22px] block rounded-control px-2 pt-0.5">
+        <Link href="/proposals" aria-label="Koya Proposals, go to proposals" className="nav-center mb-[22px] flex rounded-control px-2 pt-0.5">
           <Wordmark />
         </Link>
       )}
-      <ButtonLink href="/proposals/new" className="mx-1 mb-[18px]">
-        <PlusIcon /> New proposal
+      <ButtonLink href="/proposals/new" aria-label="New proposal" title="New proposal" className="mx-1 mb-[18px]">
+        <PlusIcon /> <span className="nav-text">New proposal</span>
       </ButtonLink>
       <Suspense fallback={<SidebarFallback />}>
         <SidebarUser />
@@ -102,11 +105,15 @@ async function SidebarUser() {
   return (
     <>
       <NavLinks items={navItemsFor(user, { approvals })} />
-      <div className="mt-auto flex items-center gap-2.5 border-t border-line px-2 pt-3">
+      {/* Desktop only: the mobile menu sheet reuses this body and has its own close button. */}
+      <div className="mt-auto hidden pb-2 md:block">
+        <SidebarToggle />
+      </div>
+      <div className="nav-stack mt-auto flex items-center gap-2.5 border-t border-line px-2 pt-3 md:mt-0">
         {user ? (
           <>
             <Initials name={user.fullName} role={user.role} />
-            <div className="min-w-0 flex-1 leading-tight">
+            <div className="nav-text min-w-0 flex-1 leading-tight">
               <p className="truncate text-[13.5px] font-semibold text-ink">{user.fullName}</p>
               <p className="text-[12px] text-faint">
                 {ROLE_LABELS[user.role]}
@@ -115,7 +122,7 @@ async function SidebarUser() {
             </div>
           </>
         ) : (
-          <p className="min-w-0 flex-1 truncate text-[13px] text-soft">{state.status === "no_profile" ? state.email : null}</p>
+          <p className="nav-text min-w-0 flex-1 truncate text-[13px] text-soft">{state.status === "no_profile" ? state.email : null}</p>
         )}
         <SignOutButton />
       </div>

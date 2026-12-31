@@ -42,35 +42,35 @@ export function FactCheckPanel({
         </p>
       ) : flags.length === 0 ? (
         checked.length === 0 ? (
-          <p className="text-soft">Every price, date and number matches the intake, the notes or the standard terms.</p>
+          <p className="text-ink">Every price, date and number matches the intake, the notes or the standard terms.</p>
         ) : (
           // Side-panel finding: "everything matches" was not true once a person had accepted a value.
-          <p className="text-soft">
+          <p className="text-ink">
             Nothing left to resolve. {checked.length} {checked.length === 1 ? "value is" : "values are"} not in the inputs and {checked.length === 1 ? "was" : "were"} accepted by a person: read the reasons below before approving.
           </p>
         )
       ) : (
         <>
-          <p className="mb-2 text-[12.5px] text-faint">Not found in the inputs. Fix the text, or dismiss with a reason. Submit and approval wait until each is resolved.</p>
+          <p className="mb-2 text-[14px] text-soft">Not found in the inputs. Fix the text, or dismiss with a reason. Submit and approval wait until each is resolved.</p>
           <ul className="flex flex-col gap-2.5">
             {flags.map((f) => (
               <li key={`${f.sectionId}-${f.value}`} className="rounded-control border border-sun/60 bg-sun/10 px-3 py-2">
                 <p>
                   <b className="font-semibold text-ink">{f.value}</b>{" "}
-                  <a href={`#${f.sectionKey}`} className="text-faint hover:text-ink hover:underline">
+                  <a href={`#${f.sectionKey}`} className="text-soft hover:text-ink hover:underline">
                     in {f.sectionLabel}
                   </a>
                 </p>
-                <p className="text-[12.5px] text-soft">{f.reason}</p>
+                <p className="text-[14px] text-ink">{f.reason}</p>
                 {canDismiss === null && (
-                  <button type="button" onClick={() => setTarget(f)} className="mt-1 text-[13px] font-semibold text-primary hover:underline">
+                  <button type="button" onClick={() => setTarget(f)} className="mt-1 text-[14px] font-semibold text-primary hover:underline">
                     Dismiss with a reason
                   </button>
                 )}
               </li>
             ))}
           </ul>
-          {canDismiss !== null && <p className="mt-2 text-[12.5px] text-faint">{canDismiss}</p>}
+          {canDismiss !== null && <p className="mt-2 text-[14px] text-soft">{canDismiss}</p>}
         </>
       )}
 
@@ -81,9 +81,9 @@ export function FactCheckPanel({
           </summary>
           <ul className="mt-1 flex flex-col gap-2">
             {checked.map((c) => (
-              <li key={c.id} className="text-soft">
+              <li key={c.id} className="text-ink">
                 <b className="font-semibold text-ink">{c.value}</b> in {c.sectionLabel}: “{c.reason}”
-                <span className="block text-[12px] text-faint">
+                <span className="block text-[13px] text-soft">
                   {c.by} · {c.when}
                 </span>
               </li>

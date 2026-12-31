@@ -5,8 +5,8 @@
 
 export const colors = {
   ink: "#16222B",
-  soft: "#4F5D67",
-  faint: "#5F6B74",
+  soft: "#3B4852",
+  faint: "#4D5963",
   page: "#F6F5F1", // warm canvas behind everything
   surface: "#FFFFFF",
   paper: "#FDFCF7", // the proposal document's slightly warm paper tint

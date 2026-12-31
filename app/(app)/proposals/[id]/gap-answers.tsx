@@ -37,7 +37,7 @@ function GapRow({ proposalId, gap }: { proposalId: string; gap: GapView }) {
         <input type="hidden" name="index" value={gap.index} />
         <label htmlFor={id} className="text-ink">
           <span className="font-semibold">{gap.what.charAt(0).toUpperCase() + gap.what.slice(1)}</span>{" "}
-          <a href={`#${gap.sectionKey}`} className="text-faint hover:text-ink hover:underline">
+          <a href={`#${gap.sectionKey}`} className="text-soft hover:text-ink hover:underline">
             in {gap.sectionLabel}
           </a>
         </label>
@@ -54,7 +54,7 @@ function GapRow({ proposalId, gap }: { proposalId: string; gap: GapView }) {
             maxLength={2000}
             autoComplete="off"
             placeholder="Type the answer"
-            className="min-w-0 flex-1 rounded-control border border-line-strong bg-surface px-2.5 py-1.5 text-[13.5px] text-ink placeholder:text-faint focus-visible:border-primary"
+            className="min-w-0 flex-1 rounded-control border border-line-strong bg-surface px-2.5 py-1.5 text-[15px] text-ink placeholder:text-soft focus-visible:border-primary"
           />
           <Button type="submit" size="sm" pending={pending} pendingLabel="Filling..." disabledReason={answer.trim() ? null : "Type the answer first."} reasonId={`${id}-hint`}>
             Fill in
@@ -64,7 +64,7 @@ function GapRow({ proposalId, gap }: { proposalId: string; gap: GapView }) {
           Type the answer first. It replaces the marker in the text.
         </span>
         {state.ok === false && !pending && editedAfter !== state.at && (
-          <p role="alert" className="text-[12.5px] font-medium text-bad-ink">
+          <p role="alert" className="text-[14px] font-medium text-bad-ink">
             {state.message}
           </p>
         )}

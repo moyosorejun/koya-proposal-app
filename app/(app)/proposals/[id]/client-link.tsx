@@ -60,7 +60,7 @@ export function ClientLink({
 
   return (
     <>
-      <p className="text-soft">
+      <p className="text-ink">
         {linkState === "revoked"
           ? "Revoked: the client sees “This link is no longer active” and nothing of the proposal."
           : linkState === "expired"
@@ -79,7 +79,7 @@ export function ClientLink({
           {op("extend", "Extend 30 days")}
         </div>
       ) : (
-        <p className="mt-2 text-[12.5px] text-faint">{canManage}</p>
+        <p className="mt-2 text-[14px] text-soft">{canManage}</p>
       )}
       <Dialog
         open={confirming}

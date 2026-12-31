@@ -5,8 +5,8 @@
    pair for WCAG AA contrast. Change both together. */
 @theme {
   --color-ink: #16222b;
-  --color-soft: #4f5d67;
-  --color-faint: #5f6b74;
+  --color-soft: #3b4852; /* darker for readability (Mo, 1 Jan): about 9:1 on white */
+  --color-faint: #4d5963; /* darker for readability (Mo, 1 Jan): about 7:1 on white */
   --color-page: #f6f5f1;
   --color-surface: #ffffff;
   --color-paper: #fdfcf7;
@@ -248,4 +248,30 @@ dialog::backdrop {
   .promise::after {
     display: none;
   }
+}
+
+/* ---------------------------------------------------------------- collapsible sidebar (Mo, 1 Jan)
+   The choice is kept in localStorage and set on <html data-nav="collapsed"> before the page paints,
+   so there is no jump. Collapsed, the sidebar shows icons only and the editor's right panel widens. */
+:root {
+  --nav-w: 224px;
+  --rail-w: 320px;
+}
+html[data-nav="collapsed"] {
+  --nav-w: 68px;
+  --rail-w: 380px;
+}
+html[data-nav="collapsed"] .app-sidebar .nav-text {
+  display: none;
+}
+html[data-nav="collapsed"] .app-sidebar .nav-center {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+html[data-nav="collapsed"] .app-sidebar .nav-stack {
+  flex-direction: column;
+}
+html[data-nav="collapsed"] .app-sidebar .nav-flip {
+  transform: rotate(180deg);
 }

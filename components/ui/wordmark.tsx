@@ -6,7 +6,7 @@ export function Wordmark({ className, inverse = false }: { className?: string; i
   return (
     <span className={cn("inline-flex items-center gap-2.5 text-[15px] font-bold tracking-tight", inverse ? "text-white" : "text-ink", className)}>
       <BrandMark className={inverse ? "text-white" : "text-primary"} />
-      Koya Proposals
+      <span className="nav-text">Koya Proposals</span>
     </span>
   );
 }

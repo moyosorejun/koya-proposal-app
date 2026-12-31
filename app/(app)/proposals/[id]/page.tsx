@@ -30,6 +30,7 @@ import { DOCUMENT_LAYOUT, findNeedsInput, gapMarkers, SECTION_KEYS, SECTION_LABE
 import { isProposalStatus, type ProposalStatus } from "@/lib/status";
 import { createClient } from "@/lib/supabase/server";
 import { viewerTimeZone } from "@/lib/time-zone-server";
+import { ActivityAll } from "./activity-all";
 import { ActionsPanel } from "./actions-panel";
 import { ClientLink } from "./client-link";
 import { ContentsMenu, type ContentsItem } from "./contents-menu";
@@ -363,7 +364,7 @@ async function Editor({ params }: { params: Params }) {
         </div>
       </div>
 
-      <div className="grid justify-center gap-9 px-4 pt-8 pb-24 sm:px-7 xl:grid-cols-[minmax(0,740px)_290px] min-[1760px]:grid-cols-[minmax(0,1fr)_minmax(0,740px)_minmax(0,1fr)]">
+      <div className="grid justify-center gap-9 px-4 pt-8 pb-24 sm:px-7 xl:grid-cols-[minmax(0,740px)_var(--rail-w)] min-[1760px]:grid-cols-[minmax(0,1fr)_minmax(0,740px)_minmax(0,1fr)]">
         <div className="flex w-full max-w-[740px] min-w-0 flex-col gap-4 min-[1760px]:col-start-2">
           {p.last_error && (status === "generation_failed" || status === "send_failed") && (
             <Alert title={status === "generation_failed" ? "The draft could not be generated." : "The proposal was not sent."}>{p.last_error}</Alert>
@@ -452,13 +453,13 @@ async function Editor({ params }: { params: Params }) {
           </article>
         </div>
 
-        <aside aria-label="Review, progress and activity" className="flex w-full max-w-[740px] animate-fade-in flex-col text-[13.5px] [animation-delay:100ms] xl:sticky xl:top-20 xl:max-w-none xl:self-start min-[1760px]:max-w-[300px]">
+        <aside aria-label="Review, progress and activity" className="flex w-full max-w-[740px] animate-fade-in flex-col text-[15px] leading-relaxed text-ink [animation-delay:100ms] xl:sticky xl:top-20 xl:max-w-none xl:self-start min-[1760px]:max-w-[var(--rail-w)]">
           <RailBlock title="Next step">
-            <p id={NEXT_STEP_ID} className="text-soft">
+            <p id={NEXT_STEP_ID} className="text-ink">
               {note}
             </p>
             {status === "sent" && (
-              <p className="mt-2 text-soft">
+              <p className="mt-2 text-ink">
                 {p.first_viewed_at
                   ? `The client opened it ${relativeTime(p.first_viewed_at, now, timeZone).toLowerCase()} (${p.view_count} ${p.view_count === 1 ? "view" : "views"}). Your own visits are not counted.`
                   : "The client has not opened it yet. Your own visits are not counted."}
@@ -480,7 +481,7 @@ async function Editor({ params }: { params: Params }) {
                       <a href={`#${v.key}`} className="flex items-center gap-2 py-1 font-medium text-ink hover:underline">
                         <span aria-hidden="true" className="size-1.5 rounded-full bg-sun" />
                         {v.label}
-                        <span className="text-faint">
+                        <span className="text-soft">
                           {v.gapCount} {v.gapCount === 1 ? "gap" : "gaps"}
                         </span>
                       </a>
@@ -492,7 +493,7 @@ async function Editor({ params }: { params: Params }) {
 
           {showChanged && lastComment && changedCount > 0 && (
             <RailBlock title={isApprover && !isOwner ? "Your review" : "Changes made"}>
-              <p className="text-soft">
+              <p className="text-ink">
                 {status === "pending_approval" ? (
                   <>
                     <b className="font-semibold text-ink">{nameOf(p.created_by) ?? p.salesperson_name}</b> ({ROLE_WORD[ownerRole ?? "salesperson"]}) resubmitted this{" "}
@@ -532,7 +533,7 @@ async function Editor({ params }: { params: Params }) {
           <RailBlock title="Progress">
             <ol className="flex flex-col">
               {progress.map((m) => (
-                <li key={m.label} className={cn("grid grid-cols-[16px_1fr_auto] items-center gap-2.5 py-1", m.state === "todo" ? "text-faint" : "text-ink", m.state === "now" && "font-semibold")}>
+                <li key={m.label} className={cn("grid grid-cols-[16px_1fr_auto] items-center gap-2.5 py-1", m.state === "todo" ? "text-soft" : "text-ink", m.state === "now" && "font-semibold")}>
                   <span
                     aria-hidden="true"
                     className={cn(
@@ -551,11 +552,11 @@ async function Editor({ params }: { params: Params }) {
                     </span>
                   </span>
                   {m.at ? (
-                    <time dateTime={m.at} className="tabular text-[12px] font-normal text-faint">
+                    <time dateTime={m.at} className="tabular text-[13px] font-normal text-soft">
                       {relativeTime(m.at, now, timeZone)}
                     </time>
                   ) : m.state === "now" ? (
-                    <span className="text-[12px] font-normal text-faint">Up next</span>
+                    <span className="text-[13px] font-normal text-soft">Up next</span>
                   ) : (
                     <span />
                   )}
@@ -598,14 +599,14 @@ async function Editor({ params }: { params: Params }) {
                   const author = people.get(c.author_id);
                   return (
                     <li key={c.id}>
-                      <div className="flex items-center gap-2 text-[13px]">
+                      <div className="flex items-center gap-2 text-[14px]">
                         <Initials name={author?.name ?? "?"} role={author?.role} size="sm" />
                         <b className="font-semibold text-ink">{author?.name ?? "Former user"}</b>
-                        <span className="text-[12px] text-faint">
+                        <span className="text-[13px] text-soft">
                           {author ? ROLE_WORD[author.role] : ""} · {relativeTime(c.created_at, now, timeZone)}
                         </span>
                       </div>
-                      <p className="mt-1 ml-8 whitespace-pre-line text-soft">{c.body}</p>
+                      <p className="mt-1 ml-8 whitespace-pre-line text-ink">{c.body}</p>
                     </li>
                   );
                 })}
@@ -617,7 +618,7 @@ async function Editor({ params }: { params: Params }) {
           {(usedMaterial.length > 0 || attached.length > 0) && (
             <RailBlock title="Used from your supporting notes">
               {attached.length > 0 && (
-                <p className="mb-2 text-[12.5px] text-faint">
+                <p className="mb-2 text-[14px] text-soft">
                   Claude had:{" "}
                   {attached
                     .map((m) => (m.kind === "file" ? `${m.filename ?? "an uploaded document"} (${m.chars.toLocaleString("en-GB")} characters)` : `your pasted notes (${m.chars.toLocaleString("en-GB")} characters)`))
@@ -627,15 +628,15 @@ async function Editor({ params }: { params: Params }) {
               )}
               {usedMaterial.length > 0 ? (
                 <>
-                  <p className="mb-2 text-[12.5px] text-faint">What Claude says it took from them. Check each point is right.</p>
-                  <ul className="flex list-disc flex-col gap-1.5 pl-4 text-soft">
+                  <p className="mb-2 text-[14px] text-soft">What Claude says it took from them. Check each point is right.</p>
+                  <ul className="flex list-disc flex-col gap-2 pl-5 font-medium text-ink">
                     {usedMaterial.map((n, i) => (
                       <li key={i}>{n}</li>
                     ))}
                   </ul>
                 </>
               ) : (
-                <p className="text-soft">
+                <p className="text-ink">
                   Claude did not report taking anything directly from them. Facts already in the intake (including fields you filled from a document) count as intake, so this is expected after Fill from document.
                 </p>
               )}
@@ -644,8 +645,8 @@ async function Editor({ params }: { params: Params }) {
 
           {showNotes && (
             <RailBlock title="Notes from Claude">
-              <p className="mb-2 text-[12.5px] text-faint">Things to check before you submit. They are not part of the proposal.</p>
-              <ul className="flex list-disc flex-col gap-1.5 pl-4 text-soft">
+              <p className="mb-2 text-[14px] text-soft">Things to check before you submit. They are not part of the proposal.</p>
+              <ul className="flex list-disc flex-col gap-2 pl-5 font-medium text-ink">
                 {notes.map((n, i) => (
                   <li key={i}>{n}</li>
                 ))}
@@ -655,15 +656,14 @@ async function Editor({ params }: { params: Params }) {
 
           <RailBlock title="Activity" last>
             {events.length === 0 ? (
-              <p className="text-soft">Nothing logged yet.</p>
+              <p className="text-ink">Nothing logged yet.</p>
             ) : (
               <ActivityList events={events.slice(0, 8)} now={now} timeZone={timeZone} nameOf={nameOf} />
             )}
             {events.length > 8 && (
-              <details className="mt-1">
-                <summary className="cursor-pointer py-1 font-semibold text-primary hover:underline">Show all {events.length} entries</summary>
-                <ActivityList events={events.slice(8)} now={now} timeZone={timeZone} nameOf={nameOf} />
-              </details>
+              <ActivityAll count={events.length}>
+                <ActivityList events={events} now={now} timeZone={timeZone} nameOf={nameOf} />
+              </ActivityAll>
             )}
           </RailBlock>
         </aside>
@@ -675,7 +675,7 @@ async function Editor({ params }: { params: Params }) {
 function RailBlock({ title, children, last = false }: { title: string; children: React.ReactNode; last?: boolean }) {
   return (
     <section className={cn("pb-[22px]", !last && "mb-[22px] border-b border-line")}>
-      <h2 className="mb-2.5 text-[12px] font-semibold text-faint">{title}</h2>
+      <h2 className="mb-3 text-[13px] font-bold tracking-[0.06em] text-primary uppercase">{title}</h2>
       {children}
     </section>
   );
@@ -693,11 +693,11 @@ function ActivityList({ events, now, timeZone, nameOf }: { events: EventRow[]; n
             className={cn("mt-[7px] size-1.5 shrink-0 rounded-full", e.status === "error" ? "bg-bad-ink" : e.status === "success" ? "bg-primary" : "bg-field")}
           />
           <div className="min-w-0 flex-1">
-            <p className={cn("text-soft", e.status === "error" && "text-bad-ink")}>
+            <p className={cn("text-ink", e.status === "error" && "text-bad-ink")}>
               {e.status === "error" && <span className="sr-only">Error: </span>}
               {e.message}
             </p>
-            <p className="text-[12px] text-faint">
+            <p className="text-[13px] text-soft">
               <time dateTime={e.created_at} title={new Date(e.created_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone })}>
                 {relativeTime(e.created_at, now, timeZone)}
               </time>
