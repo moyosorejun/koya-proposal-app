@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "node scripts/run-tests.mjs",
-    "check:secrets": "node scripts/check-secrets.mjs"
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "sweep": "node scripts/final-sweep.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

@@ -4,6 +4,8 @@ Due Friday 1 January 2027, 11:59 PM. Presentation the same day.
 
 ## The six deliverables
 
+Drafts are in `docs/deliverables/` (one-pager, reflection, Loom cue cards, likely questions, and the final test-run prompt). `npm run sweep` lists every placeholder still left.
+
 1. **Application link**: Vercel URL. Demo logins for the grader (salesperson + approver) written in the one-pager, using demo-only passwords.
 2. **Generated proposal sample**: PDF downloaded from the app, plus its client link.
 3. **Testing evidence**: the table from `06-test-plan.md`, every row with a link.
