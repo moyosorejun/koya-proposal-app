@@ -19,7 +19,7 @@ const ago = (iso: string) => {
  * - Price consistency: the notes name a price the pricing field does not (the proposal uses the pricing field).
  */
 export function IntakeWarnings({ active, company, email, pricing, notes }: { active: boolean; company: string; email: string; pricing: string; notes: string }) {
-  const [matches, setMatches] = useState<{ key: string; list: Match[] } | null>(null);
+  const [matches, setMatches] = useState<{ key: string; list: Match[]; total: number } | null>(null);
   const key = `${company.trim().toLowerCase()}|${email.trim().toLowerCase()}`;
 
   useEffect(() => {
@@ -28,7 +28,7 @@ export function IntakeWarnings({ active, company, email, pricing, notes }: { act
     const timer = setTimeout(() => {
       checkDuplicateAction({ company, email })
         .then((r) => {
-          if (live && r.ok) setMatches({ key, list: r.matches });
+          if (live && r.ok) setMatches({ key, list: r.matches, total: r.total });
         })
         .catch(() => undefined); // A help, not a gate: if the check fails, nothing is shown.
     }, 300);
@@ -39,13 +39,17 @@ export function IntakeWarnings({ active, company, email, pricing, notes }: { act
   }, [active, key, company, email]);
 
   const dupes = matches && matches.key === key ? matches.list : [];
+  const total = matches && matches.key === key ? matches.total : 0;
   const price = active ? priceMismatch(pricing, notes) : null;
   if (!active || (dupes.length === 0 && !price)) return null;
 
   return (
     <div className="flex flex-col gap-3">
       {dupes.length > 0 && (
-        <Alert tone="attention" title={dupes.length === 1 ? "There is already an open proposal for this client" : `There are ${dupes.length} open proposals for this client`}>
+        <Alert
+          tone="attention"
+          title={total === 1 ? "There is already an open proposal for this company or client email" : `There are ${total} open proposals for this company or client email`}
+        >
           <ul className="mt-1 flex flex-col gap-1">
             {dupes.map((d) => (
               <li key={d.id}>
@@ -56,6 +60,7 @@ export function IntakeWarnings({ active, company, email, pricing, notes }: { act
               </li>
             ))}
           </ul>
+          {total > dupes.length && <p className="mt-1">Showing the newest {dupes.length} of {total}.</p>}
           <p className="mt-1">You can still generate a new one; that choice is noted in its Activity.</p>
         </Alert>
       )}

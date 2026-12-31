@@ -155,15 +155,18 @@ async function openProposals(db: { from: ReturnType<typeof createAdminClient>["f
 }
 
 /** Called by the intake's Review step: open proposals for the same client email or company (A18, E38). */
-export async function checkDuplicateAction(input: { company: string; email: string }): Promise<{ ok: true; matches: { id: string; company: string; owner: string; createdAt: string; status: string }[] } | { ok: false }> {
+export async function checkDuplicateAction(input: { company: string; email: string }): Promise<{ ok: true; total: number; matches: { id: string; company: string; owner: string; createdAt: string; status: string }[] } | { ok: false }> {
   const auth = await authorizeAction();
   if (!auth.ok) return { ok: false };
   const typed = z.object({ company: z.string().max(200), email: z.string().max(320) }).safeParse(input);
   if (!typed.success) return { ok: false };
   const rows = await openProposals(await createClient());
+  const all = findDuplicates(rows, typed.data);
+  // The real total, even though only the newest three are listed (final-run finding 1).
   return {
     ok: true,
-    matches: findDuplicates(rows, typed.data)
+    total: all.length,
+    matches: all
       .slice(0, 3)
       .map((r) => ({ id: r.id, company: r.company_name, owner: (r as { salesperson_name?: string }).salesperson_name ?? "", createdAt: r.created_at, status: r.status })),
   };

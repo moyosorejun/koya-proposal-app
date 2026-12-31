@@ -53,7 +53,9 @@ export function summariseUsage(rows: UsageRow[]): UsageSummary {
     inputTokens: rows.reduce((s, r) => s + (r.input_tokens || 0), 0),
     outputTokens: rows.reduce((s, r) => s + (r.output_tokens || 0), 0),
     proposals: perProposal.size,
-    avgPerProposal: perProposal.size ? [...perProposal.values()].reduce((a, b) => a + b, 0) / perProposal.size : null,
+    // Every call, Fill from document included: a Fill is part of preparing a proposal even though it
+    // runs before the proposal exists (final-run finding 3).
+    avgPerProposal: perProposal.size ? spend / perProposal.size : null,
     byPurpose: [...purposes.entries()].map(([purpose, v]) => ({ purpose, ...v })).sort((a, b) => b.spend - a.spend),
     slowest: slow ? { ms: slow.duration_ms, purpose: slow.purpose, at: slow.created_at } : null,
     avgGenerateMs: generates.length ? Math.round(generates.reduce((s, r) => s + r.duration_ms, 0) / generates.length) : null,

@@ -184,7 +184,7 @@ async function Checks() {
                 </dd>
               </div>
               <div>
-                <dt className="text-[13px] text-soft">Average per proposal</dt>
+                <dt className="text-[13px] text-soft">Average per proposal (Fill included)</dt>
                 <dd className="font-semibold text-ink">{usage.summary.avgPerProposal === null ? "None yet" : usd(usage.summary.avgPerProposal)}</dd>
               </div>
               <div>

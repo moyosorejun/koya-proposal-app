@@ -24,10 +24,10 @@ describe("Claude usage panel (A11)", () => {
     expect(s.latest[0].purpose).toBe("regenerate");
   });
 
-  it("averages cost per proposal, leaving out fills that belong to none", () => {
-    const s = summariseUsage([r({}), r({ proposal_id: "p2", cost_usd: 0.02 }), r({ proposal_id: null, purpose: "fill", cost_usd: 0.5 })]);
+  it("averages cost per proposal, counting Fill from document calls too", () => {
+    const s = summariseUsage([r({}), r({ proposal_id: "p2", cost_usd: 0.02 }), r({ proposal_id: null, purpose: "fill", cost_usd: 0.04 })]);
     expect(s.proposals).toBe(2);
-    expect(s.avgPerProposal).toBeCloseTo(0.03);
+    expect(s.avgPerProposal).toBeCloseTo(0.05);
   });
 
   it("finds the slowest call and the average Generate time, counting successes only", () => {

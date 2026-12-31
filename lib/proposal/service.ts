@@ -1347,7 +1347,7 @@ export async function sendToClient(
     await log.event({ type: "reply_to_missing", status: "error", message: "The salesperson's email could not be looked up, so client replies will go to the shared koyaops inbox.", detail: { problem: owner.problem } });
   }
   if (mailConfig.override) {
-    await log.event({ type: "test_inbox_used", status: "info", message: `Test inbox is on: this email goes to ${mailConfig.override}, not ${p.client_email}.`, detail: { to: mailConfig.override, typed_address: p.client_email } });
+    await log.event({ type: "test_inbox_used", status: "info", message: sameAddress(mailConfig.override, p.client_email) ? `Test inbox is on: this email goes to ${mailConfig.override}.` : `Test inbox is on: this email goes to ${mailConfig.override}, not ${p.client_email}.`, detail: { to: mailConfig.override, typed_address: p.client_email } });
   }
   // TEST MODE "smtp" (PRD test 7) and "smtp_uncertain" (E39): the same result shapes the real mailer
   // returns, without contacting Gmail, so the real failure path runs and no email is sent.
