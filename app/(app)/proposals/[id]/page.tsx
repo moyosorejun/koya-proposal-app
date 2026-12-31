@@ -12,6 +12,7 @@ import { Initials } from "@/components/ui/person";
 import { RefreshButton } from "@/components/ui/refresh-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Chip } from "@/components/ui/chip";
+import { usd } from "@/lib/usage";
 import { StatusChip } from "@/components/ui/status-chip";
 import { requireUser } from "@/lib/auth";
 import { recoverStuckQuietly } from "@/lib/proposal/watchdog";
@@ -126,7 +127,7 @@ async function Editor({ params }: { params: Params }) {
   if (!p || !isProposalStatus(p.status)) notFound();
   const status: ProposalStatus = p.status;
 
-  const [sectionsRes, eventsRes, commentsRes, deliveriesRes, profilesRes, genRes, failRes] = await Promise.all([
+  const [sectionsRes, eventsRes, commentsRes, deliveriesRes, profilesRes, genRes, failRes, costRes] = await Promise.all([
     db.from("proposal_sections").select("id, key, content, current_version, position, updated_at, locked_at").eq("proposal_id", id).order("position"),
     db.from("proposal_events").select("id, type, status, message, created_at, actor_id").eq("proposal_id", id).order("created_at", { ascending: false }).limit(500),
     db.from("approval_comments").select("id, body, created_at, author_id").eq("proposal_id", id).order("created_at", { ascending: false }),
@@ -135,7 +136,10 @@ async function Editor({ params }: { params: Params }) {
     db.from("proposal_events").select("detail, created_at").eq("proposal_id", id).eq("type", "generation_succeeded").order("created_at", { ascending: false }).limit(1),
     // The last generation failure's code: a save failure can be recovered from Claude's kept answer (A19).
     db.from("proposal_events").select("detail").eq("proposal_id", id).eq("type", "generation_failed").order("created_at", { ascending: false }).limit(1),
+    // A11: what Claude has cost for this proposal (every attempt, failed ones included).
+    db.from("ai_calls").select("cost_usd").eq("proposal_id", id),
   ]);
+  const aiCost = costRes.error ? null : { calls: costRes.data?.length ?? 0, usd: (costRes.data ?? []).reduce((s, c) => s + (Number(c.cost_usd) || 0), 0) };
   const lastFailureCode = (failRes.data?.[0]?.detail as { code?: string } | undefined)?.code;
   const recoverable = status === "generation_failed" && (lastFailureCode === "save_failed" || lastFailureCode === "status_update_failed");
 
@@ -669,6 +673,12 @@ async function Editor({ params }: { params: Params }) {
                 ))}
               </ul>
             </RailBlock>
+          )}
+
+          {aiCost && aiCost.calls > 0 && (
+            <p className="-mt-2 mb-[22px] text-[14px] text-soft">
+              Claude cost for this proposal: <b className="font-semibold text-ink">{usd(aiCost.usd)}</b> over {aiCost.calls} {aiCost.calls === 1 ? "call" : "calls"}.
+            </p>
           )}
 
           <RailBlock title="Activity" last>

@@ -22,6 +22,7 @@ import {
   type CheckState,
 } from "@/lib/health";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { BUDGET_USD, loadUsage, usd } from "@/lib/usage";
 import { armedFlags, TEST_KINDS, TEST_KIND_LABELS, TEST_KIND_NOTES, type ArmedFlag } from "@/lib/test-mode";
 import { viewerTimeZone } from "@/lib/time-zone-server";
 import { ClaudeCheckButton, RunCheckButton, TestModeSwitch } from "./health-controls";
@@ -75,7 +76,7 @@ async function Checks() {
   }
   const noDb: Check = { state: "down", summary: "The server is missing its database settings (names under Settings)." };
 
-  const [database, auth, smtp, heartbeat, stuck, errors, logFails, wrongPasswords, flags] = await Promise.all([
+  const [database, auth, smtp, heartbeat, stuck, errors, logFails, wrongPasswords, flags, usage] = await Promise.all([
     db ? checkDatabase(db) : noDb,
     checkAuth(),
     checkSmtp(),
@@ -85,6 +86,7 @@ async function Checks() {
     db ? loggingFailures(db) : ({ ok: false } as const),
     db ? wrongPasswordCount(db) : null,
     db ? armedFlags(db).catch(() => null) : null,
+    db ? loadUsage(db).catch((err: unknown) => ({ ok: false as const, error: String(err) })) : ({ ok: false as const, error: "no database" }),
   ]);
   const claude = checkClaudeConfig();
   const config = checkConfig();
@@ -155,6 +157,74 @@ async function Checks() {
               />
             ))}
           </ul>
+        )}
+      </Card>
+
+      {/* A11: what Claude has cost, against the program's hard cap. Read from ai_calls only. */}
+      <Card title="Claude usage">
+        {!usage.ok ? (
+          <Alert title="Usage could not be read." action={<RefreshButton />}>
+            Try again in a minute.
+          </Alert>
+        ) : (
+          <div className="flex flex-col gap-4 text-[14px]">
+            <div>
+              <p className="text-ink">
+                <b className="text-[20px] font-bold">{usd(usage.summary.spend)}</b> of the ${BUDGET_USD} cap used ({(usage.summary.budgetUsed * 100).toFixed(2)}%)
+              </p>
+              <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-draft" role="img" aria-label={`${(usage.summary.budgetUsed * 100).toFixed(2)}% of the budget used`}>
+                <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, Math.max(0.5, usage.summary.budgetUsed * 100))}%` }} />
+              </div>
+            </div>
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
+              <div>
+                <dt className="text-[13px] text-soft">Calls</dt>
+                <dd className="font-semibold text-ink">
+                  {usage.summary.calls} ({usage.summary.succeeded} worked)
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[13px] text-soft">Average per proposal</dt>
+                <dd className="font-semibold text-ink">{usage.summary.avgPerProposal === null ? "None yet" : usd(usage.summary.avgPerProposal)}</dd>
+              </div>
+              <div>
+                <dt className="text-[13px] text-soft">Average draft time</dt>
+                <dd className="font-semibold text-ink">{usage.summary.avgGenerateMs === null ? "None yet" : `${(usage.summary.avgGenerateMs / 1000).toFixed(1)} s`}</dd>
+              </div>
+              <div>
+                <dt className="text-[13px] text-soft">Tokens in / out</dt>
+                <dd className="font-semibold text-ink">
+                  {usage.summary.inputTokens.toLocaleString("en-GB")} / {usage.summary.outputTokens.toLocaleString("en-GB")}
+                </dd>
+              </div>
+            </dl>
+            {usage.summary.byPurpose.length > 0 && (
+              <p className="text-soft">
+                By step:{" "}
+                {usage.summary.byPurpose.map((b, i) => (
+                  <span key={b.purpose}>
+                    {i > 0 && " · "}
+                    <b className="font-semibold text-ink">{b.purpose}</b> {b.calls} {b.calls === 1 ? "call" : "calls"}, {usd(b.spend)}
+                  </span>
+                ))}
+                {usage.summary.slowest && ` · slowest call ${(usage.summary.slowest.ms / 1000).toFixed(1)} s (${usage.summary.slowest.purpose})`}
+              </p>
+            )}
+            {usage.summary.latest.length > 0 && (
+              <ul className="flex flex-col">
+                {usage.summary.latest.map((c, i) => (
+                  <li key={i} className="flex flex-wrap gap-x-2 border-b border-line py-1.5 text-[13px] last:border-b-0">
+                    <span className="text-faint">{when(c.created_at)}</span>
+                    <b className={c.status === "success" ? "font-semibold text-ink" : "font-semibold text-bad-ink"}>{c.purpose}</b>
+                    <span className="text-soft">
+                      {c.model} · {c.input_tokens.toLocaleString("en-GB")} in, {c.output_tokens.toLocaleString("en-GB")} out · {usd(Number(c.cost_usd) || 0)} · {(c.duration_ms / 1000).toFixed(1)} s
+                      {c.status !== "success" ? " · failed" : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
       </Card>
 

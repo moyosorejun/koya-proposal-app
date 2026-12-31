@@ -7,6 +7,7 @@ import { Chip } from "@/components/ui/chip";
 import { Field } from "@/components/ui/field";
 import { PencilIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
+import { DRAFT_PREFIX } from "@/lib/intake-steps";
 import { editState, keepMine as keepMineBase, startFromTheirs, type EditBase } from "@/lib/proposal/edit-guard";
 import type { UnitChange } from "@/lib/proposal/editor-view";
 import { editSectionAction } from "../actions";
@@ -66,7 +67,21 @@ export function SectionCard({
   const [base, setBase] = useState<EditBase>({ version: section.version, content: section.content });
   const [showTheirs, setShowTheirs] = useState(false);
   const [copied, setCopied] = useState(false);
-  const close = useCallback(() => setEditing(false), []);
+  // E36: unsaved text is kept in this tab while the box is open, so a session that ends mid-edit
+  // (sign in again, come back) does not lose it. Same prefix as the intake drafts, so sign-out clears it.
+  const backupKey = `${DRAFT_PREFIX}edit:${section.id}`;
+  const [backup, setBackup] = useState<{ draft: string; version: number; at: number } | null>(null);
+  const dropBackup = useCallback(() => {
+    try {
+      sessionStorage.removeItem(backupKey);
+    } catch {
+      // Storage blocked: nothing was kept.
+    }
+  }, [backupKey]);
+  const close = useCallback(() => {
+    setEditing(false);
+    dropBackup();
+  }, [dropBackup]);
   const [state, action, pending] = useToastAction(editSectionAction, close);
   const formRef = useRef<HTMLFormElement>(null);
   const headingId = `section-${section.key}`;
@@ -75,6 +90,16 @@ export function SectionCard({
   /** Someone saved a newer version while this edit was open: saving is paused until the person chooses. */
   const stale = editing && guard.stale;
   const changed = useMemo(() => new Map(section.changedUnits.map((u) => [u.text, u.words])), [section.changedUnits]);
+
+  useEffect(() => {
+    if (!editing) return;
+    try {
+      if (draft !== base.content) sessionStorage.setItem(backupKey, JSON.stringify({ draft, version: base.version, at: Date.now() }));
+      else sessionStorage.removeItem(backupKey);
+    } catch {
+      // Storage blocked or full: the text is still in the box.
+    }
+  }, [editing, draft, base, backupKey]);
 
   // Unsaved text is never lost silently: closing the tab while editing asks first.
   useEffect(() => {
@@ -85,6 +110,17 @@ export function SectionCard({
   }, [dirty]);
 
   const startEditing = () => {
+    let kept: { draft: string; version: number; at: number } | null = null;
+    try {
+      const raw = sessionStorage.getItem(backupKey);
+      const parsed = raw ? (JSON.parse(raw) as { draft?: unknown; version?: unknown; at?: unknown }) : null;
+      if (parsed && typeof parsed.draft === "string" && typeof parsed.version === "number" && typeof parsed.at === "number" && parsed.draft !== section.content) {
+        kept = { draft: parsed.draft, version: parsed.version, at: parsed.at };
+      }
+    } catch {
+      kept = null;
+    }
+    setBackup(kept);
     setDraft(section.content);
     setBase({ version: section.version, content: section.content });
     setShowTheirs(false);
@@ -116,6 +152,7 @@ export function SectionCard({
   const cancel = () => {
     if (dirty && !window.confirm("Discard your changes to this section?")) return;
     setEditing(false);
+    dropBackup();
   };
   const rows = Math.min(24, Math.max(8, section.content.split("\n").length + 2));
   const Heading = section.number === null && !section.groupTitle ? "h3" : section.groupTitle ? "h3" : "h2";
@@ -205,6 +242,35 @@ export function SectionCard({
           <input type="hidden" name="proposalId" value={proposalId} />
           <input type="hidden" name="sectionId" value={section.id} />
           <input type="hidden" name="version" value={guard.versionToSend} />
+          {backup && (
+            <div role="status" className="flex flex-wrap items-center gap-3 rounded-control border border-primary/20 bg-tint px-3 py-2.5 text-[14px] text-ink">
+              <p className="flex-1">
+                <b className="font-semibold">You have unsaved text for this section</b> from{" "}
+                {new Date(backup.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}, kept in this tab (your session may have ended before it was saved).
+                {backup.version !== section.version && ` It was written against v${backup.version}; the section is now v${section.version}, so check it before saving.`}
+              </p>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setDraft(backup.draft);
+                  setBackup(null);
+                }}
+              >
+                Restore it
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setBackup(null);
+                  dropBackup();
+                }}
+              >
+                Discard
+              </Button>
+            </div>
+          )}
           {stale && (
             <div role="alert" className="flex flex-col gap-3 rounded-control border border-sun/40 bg-sun-tint p-4 text-[14px] text-ink">
               <p>
