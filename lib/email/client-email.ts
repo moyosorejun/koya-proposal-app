@@ -40,13 +40,13 @@ const escapeHtml = (s: string) =>
 export function clientEmailHtml(i: ClientEmailInput): string {
   const p = (s: string) => `<p style="margin:0 0 16px">${s}</p>`;
   const link = escapeHtml(i.proposalLink);
-  return `<!doctype html><html><body style="margin:0;background:#F6F7FB;padding:24px;font-family:Arial,Helvetica,sans-serif;color:#0E1A3D;font-size:15px;line-height:1.5">
-<div style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #E4E7F0;border-radius:16px;padding:32px">
+  return `<!doctype html><html><body style="margin:0;background:#F6F5F1;padding:24px;font-family:Arial,Helvetica,sans-serif;color:#16222B;font-size:15px;line-height:1.5">
+<div style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #E7E9EB;border-radius:16px;padding:32px">
 ${p(`Hi ${escapeHtml(i.clientName)},`)}
 ${p("Thanks again for taking the time to speak with us. Based on our conversation, we have put together a customized proposal for your review.")}
 <p style="margin:0 0 8px">You can view the proposal here:</p>
-<p style="margin:0 0 16px"><a href="${link}" style="display:inline-block;background:#2648E8;color:#FFFFFF;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:10px">View your proposal</a></p>
-<p style="margin:0 0 16px;font-size:13px;color:#4A5578">Or copy this link: <a href="${link}" style="color:#1B37C2">${link}</a></p>
+<p style="margin:0 0 16px"><a href="${link}" style="display:inline-block;background:#0D4651;color:#FFFFFF;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:7px">View your proposal</a></p>
+<p style="margin:0 0 16px;font-size:13px;color:#4F5D67">Or copy this link: <a href="${link}" style="color:#0D4651">${link}</a></p>
 ${p("This document outlines the project scope, timeline, pricing details, and recommended approach.")}
 ${p("If you have any questions or would like to make adjustments, feel free to reach out. We are happy to iterate with you.")}
 ${p("Looking forward to hearing your thoughts.")}

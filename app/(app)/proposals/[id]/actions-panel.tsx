@@ -32,6 +32,8 @@ type Props = {
   reasonId: string;
   /** The client page, once sent. */
   clientHref: string | null;
+  /** Fingerprint of the sections as rendered on this page: Approve signs off exactly this text. */
+  reviewedFingerprint: string;
 };
 
 function Hidden({ id }: { id: string }) {
@@ -60,6 +62,7 @@ function SimpleAction({
   pendingLabel,
   run,
   icon,
+  fields,
 }: {
   proposalId: string;
   reason: string | null;
@@ -68,12 +71,17 @@ function SimpleAction({
   pendingLabel: string;
   run: typeof submitAction;
   icon?: React.ReactNode;
+  /** Extra hidden values posted with the action (Approve sends the fingerprint of the text on screen). */
+  fields?: Record<string, string>;
 }) {
   const [state, action, pending] = useActionState(run, idle);
   useActionToast(state);
   return (
     <form action={action}>
       <Hidden id={proposalId} />
+      {Object.entries(fields ?? {}).map(([k, v]) => (
+        <input key={k} type="hidden" name={k} value={v} />
+      ))}
       <Button type="submit" disabledReason={reason} reasonId={reasonId} pending={pending} pendingLabel={pendingLabel} icon={icon}>
         {label}
       </Button>
@@ -223,7 +231,7 @@ function SendDialog({ proposalId, reason, reasonId, preview, retry }: { proposal
  * and status"). A blocked action stays visible but disabled, and the "Next step" note says why.
  * Actions this person can never take here are not shown at all.
  */
-export function ActionsPanel({ proposalId, status, isOwner, isApprover, reasons, send, reasonId, clientHref }: Props) {
+export function ActionsPanel({ proposalId, status, isOwner, isApprover, reasons, send, reasonId, clientHref, reviewedFingerprint }: Props) {
   const mayAct = isOwner || isApprover;
   if (status === "draft" || status === "generation_failed" || status === "generating") {
     if (!mayAct) return null;
@@ -238,7 +246,7 @@ export function ActionsPanel({ proposalId, status, isOwner, isApprover, reasons,
     return (
       <div className="flex flex-wrap items-center gap-2">
         <RequestChanges proposalId={proposalId} reason={reasons.requestChanges} reasonId={reasonId} />
-        <SimpleAction proposalId={proposalId} reason={reasons.approve} reasonId={reasonId} label="Approve" pendingLabel="Approving..." run={approveAction} icon={<CheckIcon />} />
+        <SimpleAction proposalId={proposalId} reason={reasons.approve} reasonId={reasonId} label="Approve" pendingLabel="Approving..." run={approveAction} icon={<CheckIcon />} fields={{ reviewedFingerprint }} />
       </div>
     );
   }

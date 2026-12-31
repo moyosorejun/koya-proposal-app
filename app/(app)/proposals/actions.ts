@@ -105,7 +105,8 @@ export async function approveAction(_prev: ActionState, formData: FormData): Pro
   if (s.error) return s.error;
   const id = uuid.safeParse(formData.get("proposalId"));
   if (!id.success) return { ok: false, message: "Unknown proposal." };
-  return done(await approveProposal(createAdminClient(), s.user, id.data), id.data);
+  const reviewed = String(formData.get("reviewedFingerprint") ?? "");
+  return done(await approveProposal(createAdminClient(), s.user, id.data, /^[0-9a-f]{64}$/.test(reviewed) ? reviewed : null), id.data);
 }
 
 export async function requestChangesAction(_prev: ActionState, formData: FormData): Promise<ActionState> {

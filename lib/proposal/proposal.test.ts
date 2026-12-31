@@ -139,3 +139,13 @@ describe("resubmitting after changes were requested (31 Dec side-panel finding)"
     expect(canSubmit(sales, facts, 0, false)).toBeNull();
   });
 });
+
+describe("[Needs input] markers in any capitalisation (audit L8)", () => {
+  it("are found, so they still block submit and approval", () => {
+    expect(findNeedsInput("Fee: [needs input: rate]. Start: [NEEDS INPUT: date] and [Needs Input:x]")).toEqual(["rate", "date", "x"]);
+  });
+  it("are highlighted as gaps in the document", () => {
+    const [p] = parseMarkdown("Fee is [needs input: rate].");
+    expect(p.type === "paragraph" && p.inlines.some((i) => i.type === "gap" && i.text === "[needs input: rate]")).toBe(true);
+  });
+});

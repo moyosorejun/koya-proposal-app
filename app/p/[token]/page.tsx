@@ -9,7 +9,7 @@ import { buttonClasses } from "@/components/ui/button";
 import { BrandMark, DownloadIcon } from "@/components/ui/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { logEvent } from "@/lib/events";
-import { loadClientView, recordClientView } from "@/lib/proposal/client-view";
+import { loadClientView, logExpiredOnce, recordClientView } from "@/lib/proposal/client-view";
 import { formatCallDate } from "@/lib/proposal/placeholders";
 import { DOCUMENT_LAYOUT, type SectionKey } from "@/lib/proposal/sections";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -71,7 +71,15 @@ async function ClientProposal({ params }: { params: Params }) {
       </Notice>
     );
   }
+  if (view.kind === "unavailable") {
+    return (
+      <Notice title="This proposal is being updated">
+        <p>Please contact {view.salespersonName} at Koya Talent, who will send you the current version.</p>
+      </Notice>
+    );
+  }
   if (view.kind === "expired") {
+    await logExpiredOnce(db, view.proposalId);
     return (
       <Notice title="This proposal link has expired">
         <p>Proposal links stay open for 30 days. Please contact {view.salespersonName} at Koya Talent for an up-to-date version.</p>

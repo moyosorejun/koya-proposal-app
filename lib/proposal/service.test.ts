@@ -1,0 +1,249 @@
+// Service-level tests with a scripted fake database: they prove the order of the claims that keep
+// unapproved text away from the client (CLAUDE.md rules 4 and 5), which the rule tests cannot see.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/events", () => ({ logEvent: vi.fn(async () => ({ logged: true })) }));
+vi.mock("@/lib/email/send", () => ({ sendMail: vi.fn(async () => ({ ok: true, messageId: "<m1>", attempts: 1 })) }));
+vi.mock("@/lib/pdf/proposal-pdf", () => ({ renderProposalPdf: vi.fn(async () => Buffer.from("pdf")), pdfFilename: () => "p.pdf" }));
+
+import type { CurrentUser } from "@/lib/auth";
+import { sendMail } from "@/lib/email/send";
+import { loadClientView } from "./client-view";
+import { contentFingerprint } from "./fingerprint";
+import { SECTION_KEYS } from "./sections";
+import { approveProposal, editSection, sendToClient, submitForApproval, type Db } from "./service";
+
+type Call = { table: string; op: "select" | "update" | "insert" | "delete"; values?: Record<string, unknown>; filters: Array<[string, string, unknown]> };
+type Reply = { data?: unknown; error?: { message: string } | null; count?: number };
+
+/** A chainable stand-in for the Supabase query builder. `answer` decides each query's result. */
+function fakeDb(answer: (c: Call) => Reply) {
+  const calls: Call[] = [];
+  const from = (table: string) => {
+    const call: Call = { table, op: "select", filters: [] };
+    let recorded = false;
+    const settle = () => {
+      if (!recorded) {
+        calls.push(call);
+        recorded = true;
+      }
+      const r = answer(call);
+      return { data: r.data ?? null, error: r.error ?? null, count: r.count ?? null, status: r.error ? 500 : 200 };
+    };
+    const builder: Record<string, unknown> = {};
+    const chain = (name: string, fn?: (...a: unknown[]) => void) => {
+      builder[name] = (...a: unknown[]) => {
+        fn?.(...a);
+        return builder;
+      };
+    };
+    chain("select", () => undefined);
+    chain("update", (v) => {
+      call.op = "update";
+      call.values = v as Record<string, unknown>;
+    });
+    chain("insert", (v) => {
+      call.op = "insert";
+      call.values = v as Record<string, unknown>;
+    });
+    for (const f of ["eq", "neq", "in", "is", "lt", "gt"]) chain(f, (col, val) => call.filters.push([f, String(col), val]));
+    chain("order");
+    chain("limit");
+    builder.maybeSingle = () => Promise.resolve(settle());
+    builder.single = () => Promise.resolve(settle());
+    builder.then = (ok: (v: unknown) => unknown, bad: (e: unknown) => unknown) => Promise.resolve(settle()).then(ok, bad);
+    return builder;
+  };
+  return { db: { from, rpc: vi.fn() } as unknown as Db, calls };
+}
+
+const owner: CurrentUser = { id: "s1", email: "s@x.test", fullName: "Jordan Ellis", role: "salesperson", isAdmin: false };
+const approver: CurrentUser = { id: "a1", email: "a@x.test", fullName: "Ada Okoye", role: "approver", isAdmin: true };
+
+const sections = SECTION_KEYS.map((key, i) => ({
+  id: `sec-${i}`,
+  key,
+  position: i,
+  content: `Text for ${key}.`,
+  current_version: 1,
+  updated_at: "2026-12-31T00:00:00+00:00",
+}));
+const FP = contentFingerprint(sections);
+
+const proposal = (over: Record<string, unknown> = {}) => ({
+  id: "p1",
+  created_by: "s1",
+  client_name: "Priya Shah",
+  client_email: "koyaops+client@gmail.com",
+  company_name: "Harbourline Foods",
+  date_of_call: "2026-12-29",
+  salesperson_name: "Jordan Ellis",
+  intake: {},
+  status: "pending_approval",
+  approved_by: null,
+  approved_at: null,
+  approved_fingerprint: null,
+  share_token: null,
+  share_revoked: false,
+  sent_at: null,
+  expires_at: null,
+  last_error: null,
+  ...over,
+});
+
+beforeEach(() => vi.clearAllMocks());
+
+describe("approve signs off only the text the approver saw", () => {
+  it("refuses when the text changed after the page loaded, and never updates the proposal", async () => {
+    const { db, calls } = fakeDb((c) => (c.table === "proposals" ? { data: proposal() } : c.table === "proposal_sections" ? { data: sections } : {}));
+    const r = await approveProposal(db, approver, "p1", "0".repeat(64));
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/changed after you opened it/);
+    expect(calls.some((c) => c.table === "proposals" && c.op === "update")).toBe(false);
+  });
+
+  it("refuses when no fingerprint was posted", async () => {
+    const { db } = fakeDb((c) => (c.table === "proposals" ? { data: proposal() } : c.table === "proposal_sections" ? { data: sections } : {}));
+    expect((await approveProposal(db, approver, "p1", null)).ok).toBe(false);
+  });
+
+  it("approves when it matches, storing that fingerprint, only from pending_approval", async () => {
+    const { db, calls } = fakeDb((c) =>
+      c.table === "proposals" && c.op === "update" ? { data: [{ id: "p1" }] } : c.table === "proposals" ? { data: proposal() } : c.table === "proposal_sections" ? { data: sections } : {},
+    );
+    const r = await approveProposal(db, approver, "p1", FP);
+    expect(r.ok).toBe(true);
+    const upd = calls.find((c) => c.table === "proposals" && c.op === "update")!;
+    expect(upd.values?.approved_fingerprint).toBe(FP);
+    expect(upd.filters).toContainEqual(["eq", "status", "pending_approval"]);
+  });
+});
+
+describe("editing an approved proposal clears the approval before writing the text", () => {
+  it("refuses, writing nothing, when a Send claimed the proposal first", async () => {
+    const { db, calls } = fakeDb((c) => {
+      if (c.table === "proposals" && c.op === "update") return { data: [] }; // status is already "sending"
+      if (c.table === "proposals") return { data: proposal({ status: "approved", approved_fingerprint: FP }) };
+      if (c.table === "proposal_sections") return { data: sections };
+      return {};
+    });
+    const r = await editSection(db, owner, "p1", "sec-0", "New unapproved words.", 1);
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/changed while you were editing/);
+    expect(calls.some((c) => c.table === "proposal_sections" && c.op === "update")).toBe(false);
+  });
+
+  it("clears approval first, then saves the section", async () => {
+    const { db, calls } = fakeDb((c) => {
+      if (c.op === "update" || c.op === "insert") return { data: [{ id: "x" }] };
+      if (c.table === "proposals") return { data: proposal({ status: "approved", approved_fingerprint: FP }) };
+      if (c.table === "proposal_sections") return { data: sections };
+      return {};
+    });
+    const r = await editSection(db, owner, "p1", "sec-0", "New words.", 1);
+    expect(r.ok).toBe(true);
+    const order = calls.filter((c) => c.op === "update").map((c) => c.table);
+    expect(order).toEqual(["proposals", "proposal_sections"]);
+    expect(calls.find((c) => c.table === "proposals" && c.op === "update")!.filters).toContainEqual(["eq", "status", "approved"]);
+  });
+});
+
+describe("sending fails closed", () => {
+  const base = (over: (c: Call) => Reply | undefined) =>
+    fakeDb((c) => {
+      const o = over(c);
+      if (o) return o;
+      if (c.table === "proposals" && c.op === "update") return { data: [{ id: "p1" }] };
+      if (c.table === "proposals") return { data: proposal({ status: "approved", approved_fingerprint: FP }) };
+      if (c.table === "proposal_sections") return { data: sections };
+      if (c.table === "deliveries" && c.op === "insert") return { data: { id: "d1" } };
+      if (c.table === "deliveries") return { data: [] };
+      return {};
+    });
+
+  it("refuses when the delivery history cannot be read, and emails nobody", async () => {
+    const { db, calls } = base((c) => (c.table === "deliveries" && c.op === "select" ? { error: { message: "timeout" } } : undefined));
+    const r = await sendToClient(db, owner, "p1", { appBaseUrl: "https://x.test" });
+    expect(r.ok).toBe(false);
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(calls.some((c) => c.table === "proposals" && c.op === "update")).toBe(false);
+  });
+
+  it("asks for confirmation when an earlier attempt stopped part-way (delivery left 'sending')", async () => {
+    const { db } = base((c) => (c.table === "deliveries" && c.op === "select" ? { data: [{ id: "d0", status: "sending", approved_fingerprint: FP, attempt: 1 }] } : undefined));
+    const r = await sendToClient(db, owner, "p1", { appBaseUrl: "https://x.test" });
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/may have gone through/);
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it("refuses a second email for a version already sent", async () => {
+    const { db } = base((c) => (c.table === "deliveries" && c.op === "select" ? { data: [{ id: "d0", status: "sent", approved_fingerprint: FP, attempt: 1 }] } : undefined));
+    expect((await sendToClient(db, owner, "p1", { appBaseUrl: "https://x.test" })).ok).toBe(false);
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it("refuses when the content no longer matches the approval", async () => {
+    const { db } = base((c) => (c.table === "proposals" && c.op === "select" ? { data: proposal({ status: "approved", approved_fingerprint: "f".repeat(64) }) } : undefined));
+    expect((await sendToClient(db, owner, "p1", { appBaseUrl: "https://x.test" })).ok).toBe(false);
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it("sends once when everything checks out, claiming only an approved proposal with this fingerprint", async () => {
+    const { db, calls } = base(() => undefined);
+    const r = await sendToClient(db, owner, "p1", { appBaseUrl: "https://x.test" });
+    expect(r.ok).toBe(true);
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const claim = calls.find((c) => c.table === "proposals" && c.op === "update")!;
+    expect(claim.values?.status).toBe("sending");
+    expect(claim.filters).toContainEqual(["eq", "approved_fingerprint", FP]);
+  });
+});
+
+describe("resubmitting after changes were requested", () => {
+  const db = (commentReply: Reply) =>
+    fakeDb((c) => {
+      if (c.table === "approval_comments") return commentReply;
+      if (c.table === "proposals" && c.op === "update") return { data: [{ id: "p1" }] };
+      if (c.table === "proposals") return { data: proposal({ status: "in_review" }) };
+      if (c.table === "proposal_sections") return { data: sections };
+      return {};
+    }).db;
+
+  it("is refused while no section changed since the comment", async () => {
+    const r = await submitForApproval(db({ data: { created_at: "2026-12-31T01:00:00+00:00" } }), owner, "p1");
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/answer the approver's comment/);
+  });
+
+  it("gives a message, not an error page, when comments cannot be read", async () => {
+    const r = await submitForApproval(db({ error: { message: "down" } }), owner, "p1");
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/Try again/);
+  });
+
+  it("goes through once a section changed after the comment", async () => {
+    const r = await submitForApproval(db({ data: { created_at: "2026-12-30T23:00:00+00:00" } }), owner, "p1");
+    expect(r.ok).toBe(true);
+  });
+});
+
+describe("client page shows only approved text", () => {
+  const TOKEN = "a".repeat(43);
+  const view = (p: Record<string, unknown>) =>
+    loadClientView(fakeDb((c) => (c.table === "proposals" ? { data: proposal(p) } : c.table === "proposal_sections" ? { data: sections } : {})).db, TOKEN, new Date("2027-01-05T00:00:00Z"));
+
+  it("shows a sent proposal whose text matches the approval", async () => {
+    expect((await view({ status: "sent", approved_fingerprint: FP, expires_at: "2027-01-30T00:00:00Z" })).kind).toBe("ok");
+  });
+
+  it("hides text that no longer matches what was approved", async () => {
+    expect((await view({ status: "sent", approved_fingerprint: "b".repeat(64), expires_at: "2027-01-30T00:00:00Z" })).kind).toBe("unavailable");
+  });
+
+  it("shows nothing for unsent, revoked or expired links", async () => {
+    expect((await view({ status: "approved", approved_fingerprint: FP })).kind).toBe("not_found");
+    expect((await view({ status: "sent", approved_fingerprint: FP, share_revoked: true })).kind).toBe("revoked");
+    expect((await view({ status: "sent", approved_fingerprint: FP, expires_at: "2027-01-01T00:00:00Z" })).kind).toBe("expired");
+  });
+});

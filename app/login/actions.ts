@@ -19,7 +19,7 @@ const signInSchema = z.object({
 const WRONG_DETAILS = "Email or password is incorrect.";
 const UNAVAILABLE = "Sign-in is not available right now. Wait a minute and try again.";
 
-type FailReason = "validation_failed" | "invalid_credentials" | "auth_unavailable" | "no_profile";
+type FailReason = "invalid_credentials" | "auth_unavailable" | "no_profile";
 
 /** D22: failed sign-ins are logged with the email typed and a reason code. Never the password. */
 async function failed(email: string, reason: FailReason, shown: string): Promise<SignInState> {
@@ -37,7 +37,8 @@ export async function signIn(_prev: SignInState, formData: FormData): Promise<Si
   const parsed = signInSchema.safeParse({ email, password: formData.get("password") });
 
   if (!parsed.success) {
-    return failed(email, "validation_failed", "Enter your email address and password.");
+    // Not logged: this path never reaches Supabase, so logging it would let anyone fill the event table (audit M3).
+    return { error: "Enter your email address and password.", email };
   }
 
   const supabase = await createClient();

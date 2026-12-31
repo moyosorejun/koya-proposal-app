@@ -48,8 +48,8 @@ export const DOCUMENT_LAYOUT: RenderedSection[] = [
   { number: 6, title: "Next Steps", parts: [{ key: "next_steps", subheading: null }] },
 ];
 
-/** `[Needs input: ...]` markers (R3, A5). */
-export const NEEDS_INPUT = /\[Needs input:\s*([^\]]*)\]/g;
+/** `[Needs input: ...]` markers (R3, A5), in any capitalisation, so "[needs input: x]" still blocks approval. */
+export const NEEDS_INPUT = /\[\s*needs\s+input\s*:\s*([^\]]*)\]/gi;
 
 export function findNeedsInput(text: string): string[] {
   return [...text.matchAll(NEEDS_INPUT)].map((m) => m[1].trim());

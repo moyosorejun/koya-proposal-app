@@ -6,5 +6,10 @@ import { safeTimeZone, TZ_COOKIE } from "./time-zone";
 export async function viewerTimeZone(): Promise<string> {
   const store = await cookies();
   const raw = store.get(TZ_COOKIE)?.value;
-  return safeTimeZone(raw ? decodeURIComponent(raw) : null);
+  if (!raw) return safeTimeZone(null);
+  try {
+    return safeTimeZone(decodeURIComponent(raw));
+  } catch {
+    return safeTimeZone(null); // a malformed cookie (e.g. "%E0") falls back to London instead of breaking the page
+  }
 }

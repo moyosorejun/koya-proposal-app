@@ -323,6 +323,32 @@ export async function editSection(
   if (!section) return { ok: false, message: "This section does not exist." };
   if (section.content === content) return { ok: true, message: "No changes to save.", data: { approvalCleared: false } };
 
+  // D34 / A8: an edit after submit or approval clears the approval and goes back to review.
+  // This claim happens BEFORE the text is written, and only from the status we loaded. So if a Send
+  // (approved -> sending) or an Approve (pending -> approved) lands first, the edit is refused and the
+  // unapproved text never reaches a proposal that is being sent or was just approved (audit M1, L3).
+  let approvalCleared = false;
+  if (p.status === "pending_approval" || p.status === "approved" || p.status === "send_failed") {
+    const { data: cleared, error: clearError } = await db
+      .from("proposals")
+      .update({ status: "in_review", approved_by: null, approved_at: null, approved_fingerprint: null })
+      .eq("id", proposalId)
+      .eq("status", p.status)
+      .select("id");
+    if (clearError) return { ok: false, message: "The section could not be saved (database error). Your text is still in the box; try again." };
+    if (!cleared || cleared.length === 0) {
+      await log.event({ type: "edit_refused", status: "info", message: `Edit to ${section.key} refused: the proposal changed status while it was being saved.` });
+      return log.result({ ok: false, message: "This proposal changed while you were editing (it may have been approved or sent). Copy your text, reload, and check before editing." });
+    }
+    approvalCleared = true;
+    await log.event({
+      type: "approval_cleared",
+      status: "info",
+      message: `${user.fullName} edited ${section.key.replace(/_/g, " ")} after it was ${p.status === "pending_approval" ? "submitted" : "approved"}, so it is back in review.`,
+      detail: { previous_status: p.status },
+    });
+  }
+
   // Last-write check: only saves if nobody saved a newer version meanwhile (E20).
   const version = expectedVersion + 1;
   const { data: claimed, error } = await db
@@ -342,26 +368,6 @@ export async function editSection(
     await write(() => db.from("section_versions").insert({ section_id: sectionId, version, content, source: "human_edit", created_by: user.id }).select("id").single());
   } catch (err) {
     await log.event({ type: "version_save_failed", status: "error", message: `Saved ${section.key}, but its history entry failed.`, detail: { error: err } });
-  }
-
-  // D34 / A8: an edit after submit or approval clears the approval and goes back to review.
-  let approvalCleared = false;
-  if (p.status === "pending_approval" || p.status === "approved" || p.status === "send_failed") {
-    const { data: cleared } = await db
-      .from("proposals")
-      .update({ status: "in_review", approved_by: null, approved_at: null, approved_fingerprint: null })
-      .eq("id", proposalId)
-      .eq("status", p.status)
-      .select("id");
-    approvalCleared = Boolean(cleared && cleared.length);
-    if (approvalCleared) {
-      await log.event({
-        type: "approval_cleared",
-        status: "info",
-        message: `${user.fullName} edited ${section.key.replace(/_/g, " ")} after it was ${p.status === "pending_approval" ? "submitted" : "approved"}, so it is back in review.`,
-        detail: { previous_status: p.status },
-      });
-    }
   }
 
   await log.event({
@@ -388,7 +394,10 @@ export async function submitForApproval(db: Db, user: CurrentUser, proposalId: s
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (commentError) throw new DbError(commentError.message, 500);
+  if (commentError) {
+    await log.event({ type: "submit_refused", status: "error", message: "Submit refused: the approver's comments could not be read.", detail: { error: commentError.message } });
+    return log.result({ ok: false, message: "Could not submit: the app could not check the approver's comments. Try again in a minute." });
+  }
   const unanswered = changesUnanswered(lastComment?.created_at, sections.map((s) => s.updated_at));
   const refusal = canSubmit(actorOf(user), factsOf(p), gaps.length, unanswered);
   if (refusal) {
@@ -401,7 +410,11 @@ export async function submitForApproval(db: Db, user: CurrentUser, proposalId: s
   return log.result({ ok: true, message: "Submitted" });
 }
 
-export async function approveProposal(db: Db, user: CurrentUser, proposalId: string): Promise<Result> {
+/**
+ * `reviewedFingerprint`: the fingerprint of the text the approver had on screen. If the sections
+ * changed after the page loaded, approval is refused, so nobody signs off text they did not read.
+ */
+export async function approveProposal(db: Db, user: CurrentUser, proposalId: string, reviewedFingerprint: string | null = null): Promise<Result> {
   const log = new Log(proposalId, user.id);
   const p = await loadProposal(db, proposalId);
   if (!p) return { ok: false, message: "This proposal does not exist." };
@@ -419,6 +432,10 @@ export async function approveProposal(db: Db, user: CurrentUser, proposalId: str
   }
 
   const fingerprint = contentFingerprint(sections);
+  if (!reviewedFingerprint || reviewedFingerprint !== fingerprint) {
+    await log.event({ type: "approve_refused", status: "info", message: "Approval refused: the text changed after the approver opened the page." });
+    return log.result({ ok: false, message: "The proposal changed after you opened it. Reload the page and review the latest text before approving." });
+  }
   // The lock (A9): only a proposal still waiting can be approved. The database also refuses self-approval (A2).
   const { data, error } = await db
     .from("proposals")
@@ -487,16 +504,23 @@ export async function sendToClient(
   }
 
   // CLAUDE.md rule 4: one email per approved version.
-  const { data: deliveries } = await db
+  const { data: deliveries, error: deliveriesError } = await db
     .from("deliveries")
     .select("id, status, approved_fingerprint, attempt, created_at")
     .eq("proposal_id", proposalId)
     .order("created_at", { ascending: false });
+  // Fail closed: without the delivery history we cannot know whether this version already went out.
+  if (deliveriesError) {
+    await log.event({ type: "send_refused", status: "error", message: "Send refused: the delivery history could not be read.", detail: { error: deliveriesError.message } });
+    return log.result({ ok: false, message: "Nothing was sent: the app could not check whether this proposal was already emailed. Try again in a minute." });
+  }
   const list = deliveries ?? [];
   if (list.some((d) => d.status === "sent" && d.approved_fingerprint === fingerprint)) {
     return refuse("This approved version has already been emailed to the client. It will not be sent twice.", { reason: "already_sent" });
   }
-  if (list[0]?.status === "uncertain") {
+  // "sending" left behind means an earlier attempt stopped part-way (a crash or timeout): the email may
+  // have gone out, so it needs the same check as an uncertain result.
+  if (list[0]?.status === "uncertain" || list[0]?.status === "sending") {
     if (!options.confirmedNotSent) {
       return refuse("The last send may have gone through. Check the koyaops Sent folder, then tick the confirmation to retry.", { reason: "uncertain_needs_confirmation" });
     }
@@ -536,7 +560,10 @@ export async function sendToClient(
   await log.event({ type: "send_started", status: "info", message: `${user.fullName} started sending (attempt ${attempt}).`, detail: { attempt } });
 
   const failSend = async (outcome: "failed" | "uncertain", code: string, message: string, type: string) => {
-    await db.from("deliveries").update({ status: outcome, error_code: code }).eq("id", deliveryId);
+    const { error: deliveryError } = await db.from("deliveries").update({ status: outcome, error_code: code }).eq("id", deliveryId);
+    if (deliveryError) {
+      await log.event({ type: "delivery_update_failed", status: "error", message: `The delivery record could not be marked ${outcome}.`, detail: { error: deliveryError.message } });
+    }
     await db.from("proposals").update({ status: "send_failed", last_error: message }).eq("id", proposalId).eq("status", "sending");
     await log.event({ type, status: "error", message, detail: { code, outcome, attempt } });
     return log.result<undefined>({ ok: false, message, code });
@@ -577,7 +604,11 @@ export async function sendToClient(
   // 3. Mark sent. The partial unique index allows one sent delivery per approved version.
   const now = new Date();
   const expires = new Date(now.getTime() + LINK_LIFETIME_DAYS * 24 * 60 * 60 * 1000);
-  await db.from("deliveries").update({ status: "sent", smtp_message_id: mail.messageId }).eq("id", deliveryId);
+  const { error: deliverySentError } = await db.from("deliveries").update({ status: "sent", smtp_message_id: mail.messageId }).eq("id", deliveryId);
+  if (deliverySentError) {
+    // The email went out. The proposal status below still guards against a second send; this is for the log.
+    await log.event({ type: "delivery_update_failed", status: "error", message: "The email was sent but its delivery record could not be marked sent.", detail: { error: deliverySentError.message } });
+  }
   const { data: sent, error: sentError } = await db
     .from("proposals")
     .update({ status: "sent", sent_at: now.toISOString(), expires_at: expires.toISOString(), last_error: null })

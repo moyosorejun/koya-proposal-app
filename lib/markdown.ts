@@ -12,14 +12,16 @@ export type Block =
   | { type: "heading"; inlines: Inline[] }
   | { type: "list"; ordered: boolean; items: Inline[][] };
 
-const INLINE = /(\*\*[^*]+\*\*|\[Needs input:[^\]]*\])/g;
+// Gap markers in any capitalisation, matching NEEDS_INPUT in lib/proposal/sections.ts.
+const INLINE = /(\*\*[^*]+\*\*|\[\s*needs\s+input\s*:[^\]]*\])/gi;
+const GAP_START = /^\[\s*needs\s+input\s*:/i;
 
 export function parseInline(text: string): Inline[] {
   const out: Inline[] = [];
   for (const part of text.split(INLINE)) {
     if (!part) continue;
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) out.push({ type: "bold", text: part.slice(2, -2) });
-    else if (part.startsWith("[Needs input:")) out.push({ type: "gap", text: part });
+    else if (GAP_START.test(part)) out.push({ type: "gap", text: part });
     else out.push({ type: "text", text: part });
   }
   return out;

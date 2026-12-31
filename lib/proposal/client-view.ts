@@ -3,13 +3,15 @@
 // Only sent, not revoked, not expired proposals are shown; every other case leaks nothing.
 import "server-only";
 import { logEvent } from "@/lib/events";
+import { contentFingerprint } from "./fingerprint";
 import type { Db, ProposalRow, SectionRow } from "./service";
 import { loadSections } from "./service";
 
 export type ClientViewState =
   | { kind: "not_found" }
   | { kind: "revoked" }
-  | { kind: "expired"; salespersonName: string }
+  | { kind: "expired"; salespersonName: string; proposalId: string }
+  | { kind: "unavailable"; salespersonName: string }
   | { kind: "ok"; proposal: ProposalRow; sections: SectionRow[] };
 
 /** A share token is 32 random bytes in base64url: exactly 43 characters. Anything else is not looked up. */
@@ -28,8 +30,20 @@ export async function loadClientView(db: Db, token: string, now: Date = new Date
   if (!data || data.status !== "sent") return { kind: "not_found" };
   const proposal = data as ProposalRow;
   if (proposal.share_revoked) return { kind: "revoked" };
-  if (proposal.expires_at && new Date(proposal.expires_at) <= now) return { kind: "expired", salespersonName: proposal.salesperson_name };
-  return { kind: "ok", proposal, sections: await loadSections(db, proposal.id) };
+  if (proposal.expires_at && new Date(proposal.expires_at) <= now) return { kind: "expired", salespersonName: proposal.salesperson_name, proposalId: proposal.id };
+  const sections = await loadSections(db, proposal.id);
+  // CLAUDE.md rule 4, last line of defence: the client only ever sees the text that was approved.
+  // If the stored sections no longer match the approval fingerprint, show nothing and raise an alert.
+  if (!proposal.approved_fingerprint || contentFingerprint(sections) !== proposal.approved_fingerprint) {
+    await logEvent({
+      type: "client_view_blocked",
+      status: "error",
+      message: "The client link was opened, but the text no longer matches what was approved, so it was not shown.",
+      proposalId: proposal.id,
+    });
+    return { kind: "unavailable", salespersonName: proposal.salesperson_name };
+  }
+  return { kind: "ok", proposal, sections };
 }
 
 /** "mobile" or "desktop" from the user agent. Nothing else about the visitor is stored (no IP, A23). */
@@ -60,4 +74,20 @@ export async function recordClientView(db: Db, proposalId: string, opts: { isTea
     });
   }
   return { counted: true as const, firstView: Boolean(row?.is_first_view), totalViews: Number(row?.total_views ?? 0) };
+}
+
+/** A25 / E45: logs "link_expired" the first time an expired link is opened, not on every visit. */
+export async function logExpiredOnce(db: Db, proposalId: string): Promise<void> {
+  const { count, error } = await db
+    .from("proposal_events")
+    .select("id", { count: "exact", head: true })
+    .eq("proposal_id", proposalId)
+    .eq("type", "link_expired");
+  if (error || (count ?? 0) > 0) return;
+  await logEvent({
+    type: "link_expired",
+    status: "info",
+    message: "The client opened the proposal link after it expired and saw the expiry notice.",
+    proposalId,
+  });
 }

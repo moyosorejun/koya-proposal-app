@@ -18,6 +18,7 @@ import { clientEmailSubject } from "@/lib/email/client-email";
 import { pdfFilename } from "@/lib/pdf/proposal-pdf";
 import { relativeTime, ROLE_WORD } from "@/lib/proposal/dashboard";
 import { changedUnitDetails, changesSince, milestones, nextStepNote, roleVerb, showChangesSince } from "@/lib/proposal/editor-view";
+import { contentFingerprint } from "@/lib/proposal/fingerprint";
 import { formatCallDate } from "@/lib/proposal/placeholders";
 import { canApprove, changesUnanswered, canEdit, canGenerate, canRequestChanges, canSend, canSubmit } from "@/lib/proposal/rules";
 import { DOCUMENT_LAYOUT, findNeedsInput, SECTION_KEYS, SECTION_LABELS, type SectionKey } from "@/lib/proposal/sections";
@@ -143,7 +144,8 @@ async function Editor({ params }: { params: Params }) {
   const lastComment = comments[0] ?? null;
   const lastSubmittedAt = events.find((e) => e.type === "submitted")?.created_at ?? null;
   const changesRequested = status === "in_review" && Boolean(lastComment) && (!lastSubmittedAt || lastComment!.created_at > lastSubmittedAt);
-  const uncertain = deliveriesRes.data?.[0]?.status === "uncertain";
+  // A leftover "sending" delivery (an attempt that stopped part-way) needs the same "check the Sent folder" step.
+  const uncertain = status !== "sending" && (deliveriesRes.data?.[0]?.status === "uncertain" || deliveriesRes.data?.[0]?.status === "sending");
   const editBlocked = canEdit(actor, facts);
 
   // "Changed since your comment" (real data: section versions saved after the latest change request).
@@ -193,7 +195,11 @@ async function Editor({ params }: { params: Params }) {
   for (const c of contents) if (c.key.startsWith("group-")) c.key = views.find((v) => v.groupTitle === c.label)?.key ?? c.key;
 
   // Claude's own notes from the last generation (warnings and questions, some with no marker in the text).
-  const genDetail = (genRes.data?.[0]?.detail ?? {}) as { notes?: unknown; gaps?: unknown };
+  const genDetail = (genRes.data?.[0]?.detail ?? {}) as { notes?: unknown; gaps?: unknown; used_supporting_material?: unknown };
+  // R4 / E8: what Claude says it took from the pasted supporting material, so the salesperson can check it.
+  const usedMaterial = (Array.isArray(genDetail.used_supporting_material) ? genDetail.used_supporting_material : [])
+    .filter((n): n is string => typeof n === "string" && n.trim() !== "")
+    .slice(0, 20);
   const rawNotes = Array.isArray(genDetail.notes) ? genDetail.notes : Array.isArray(genDetail.gaps) ? genDetail.gaps : [];
   const notes = rawNotes.filter((n): n is string => typeof n === "string").slice(0, 20);
   const showNotes = notes.length > 0 && status !== "sent" && status !== "sending";
@@ -262,6 +268,7 @@ async function Editor({ params }: { params: Params }) {
             reasons={reasons}
             reasonId={NEXT_STEP_ID}
             clientHref={clientHref}
+            reviewedFingerprint={contentFingerprint(sections)}
             send={{
               to: p.client_email,
               subject: clientEmailSubject({ clientName: p.client_name, companyName: p.company_name, salespersonName: p.salesperson_name, proposalLink: "" }),
@@ -460,6 +467,17 @@ async function Editor({ params }: { params: Params }) {
                   );
                 })}
               </ol>
+            </RailBlock>
+          )}
+
+          {usedMaterial.length > 0 && status !== "sent" && status !== "sending" && (
+            <RailBlock title="Used from your supporting notes">
+              <p className="mb-2 text-[12.5px] text-faint">What Claude says it took from the material you pasted. Check each point is right.</p>
+              <ul className="flex list-disc flex-col gap-1.5 pl-4 text-soft">
+                {usedMaterial.map((n, i) => (
+                  <li key={i}>{n}</li>
+                ))}
+              </ul>
             </RailBlock>
           )}
 
