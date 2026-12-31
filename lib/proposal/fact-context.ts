@@ -4,7 +4,7 @@
 // can never be stale. Only a person's decisions are stored (dismissed with a reason, or typed by hand).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { INTAKE_FIELDS } from "@/lib/intake";
-import { buildAllowed, checkText, keyOf, type AllowedFacts, type FactFlag } from "./fact-check";
+import { buildAllowed, checkText, extractFacts, keyOf, type AllowedFacts, type FactFlag } from "./fact-check";
 
 export type DismissedFlag = {
   id: string;
@@ -66,3 +66,16 @@ export function flagsFor(sections: { id: string; key: string; content: string }[
 }
 
 export const countFlags = (list: SectionFlags[]) => list.reduce((n, s) => n + s.flags.length, 0);
+
+/** The checked-by-a-person list shows only values still in the text: once a restore or edit removes
+ *  "8 weeks", its old confirmation is not shown any more (side-panel finding). It stays stored, so
+ *  bringing the value back does not flag it again. */
+export function stillPresent<T extends { section_id: string; flagged_value: string }>(checked: T[], sections: { id: string; content: string }[]): T[] {
+  const keysBySection = new Map(sections.map((s) => [s.id, new Set(extractFacts(s.content).map((f) => f.key))]));
+  const anywhere = new Set([...keysBySection.values()].flatMap((k) => [...k]));
+  return checked.filter((d) => {
+    const key = keyOf(d.flagged_value);
+    if (!key) return false;
+    return (keysBySection.get(d.section_id) ?? anywhere).has(key);
+  });
+}

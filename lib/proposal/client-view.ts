@@ -9,7 +9,7 @@ import { loadSections } from "./service";
 
 export type ClientViewState =
   | { kind: "not_found" }
-  | { kind: "revoked" }
+  | { kind: "revoked"; salespersonName: string }
   | { kind: "expired"; salespersonName: string; proposalId: string }
   | { kind: "unavailable"; salespersonName: string }
   | { kind: "ok"; proposal: ProposalRow; sections: SectionRow[] };
@@ -29,7 +29,7 @@ export async function loadClientView(db: Db, token: string, now: Date = new Date
   if (error) throw new Error("The proposal could not be loaded.");
   if (!data || data.status !== "sent") return { kind: "not_found" };
   const proposal = data as ProposalRow;
-  if (proposal.share_revoked) return { kind: "revoked" };
+  if (proposal.share_revoked) return { kind: "revoked", salespersonName: proposal.salesperson_name };
   if (proposal.expires_at && new Date(proposal.expires_at) <= now) return { kind: "expired", salespersonName: proposal.salesperson_name, proposalId: proposal.id };
   const sections = await loadSections(db, proposal.id);
   // CLAUDE.md rule 4, last line of defence: the client only ever sees the text that was approved.

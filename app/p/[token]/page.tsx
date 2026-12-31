@@ -67,7 +67,7 @@ async function ClientProposal({ params }: { params: Params }) {
   if (view.kind === "revoked") {
     return (
       <Notice title="This link is no longer active">
-        <p>If you still need the proposal, reply to the email you received and we will send a new link.</p>
+        <p>If you still need the proposal, please contact {view.salespersonName} at Koya Talent, or reply to the email you received; replies go to them.</p>
       </Notice>
     );
   }
@@ -118,8 +118,8 @@ async function ClientProposal({ params }: { params: Params }) {
 
       <main className="mx-auto w-full max-w-[860px] px-3 py-8 sm:px-8 sm:py-12">
         <article aria-label={`Proposal for ${p.company_name}`} className="animate-fade-in overflow-hidden rounded-doc border border-line bg-paper shadow-doc">
-          <header className="relative border-b border-line px-6 pt-12 pb-10 sm:px-16 sm:pt-16">
-            {p.approved_at && <ApprovalSeal date={formatCallDate(p.approved_at.slice(0, 10))} className="absolute top-6 right-5 size-24 sm:top-20 sm:right-14 sm:size-28" />}
+          <header className="relative flow-root border-b border-line px-6 pt-12 pb-10 sm:px-16 sm:pt-16">
+            {p.approved_at && <ApprovalSeal date={formatCallDate(p.approved_at.slice(0, 10))} className="float-right mb-3 ml-4 size-24 sm:mt-8 sm:size-28" />}
             <p className="text-[11px] font-bold tracking-[0.16em] text-primary">KOYA TALENT</p>
             <p className="mt-10 text-[13px] text-faint">Proposal for</p>
             <h1 className="mt-1 pr-24 font-serif text-[38px] leading-[1.05] font-medium tracking-[-0.015em] text-ink sm:pr-32 sm:text-[48px]">{p.client_name}</h1>

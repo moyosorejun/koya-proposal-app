@@ -11,7 +11,7 @@ import { sendMail } from "@/lib/email/send";
 import { loadClientView } from "./client-view";
 import { contentFingerprint } from "./fingerprint";
 import { SECTION_KEYS } from "./sections";
-import { answerGap, approveProposal, createProposal, fillIntakeFromDocument, dismissFactFlag, editSection, manageClientLink, regenerateSection, restoreVersion, sendToClient, submitForApproval, type Db } from "./service";
+import { answerGap, approveProposal, createProposal, fillIntakeFromDocument, dismissFactFlag, editSection, extendedExpiry, manageClientLink, regenerateSection, restoreVersion, sendToClient, submitForApproval, type Db } from "./service";
 
 type Call = { table: string; op: "select" | "update" | "insert" | "delete"; values?: Record<string, unknown>; filters: Array<[string, string, unknown]> };
 type Reply = { data?: unknown; error?: { message: string } | null; count?: number };
@@ -506,11 +506,20 @@ describe("client link controls (A12, E33)", () => {
     expect(upd.filters).toEqual(expect.arrayContaining([["eq", "status", "sent"], ["eq", "share_revoked", false]]));
   });
 
-  it("extends the link 30 days from now", async () => {
-    const { db, calls } = world("sent", { expires_at: "2027-01-01T00:00:00Z" });
+  it("extends 30 days from the current expiry, only if nobody changed it meanwhile (side-panel finding 7.4)", async () => {
+    const current = new Date(Date.now() + 20 * 86_400_000).toISOString();
+    const { db, calls } = world("sent", { expires_at: current });
     expect((await manageClientLink(db, approver, "p1", "extend")).ok).toBe(true);
-    const until = Date.parse(String(calls.find((c) => c.op === "update")!.values?.expires_at));
-    expect(until - Date.now()).toBeGreaterThan(29.9 * 24 * 3600 * 1000);
+    const upd = calls.find((c) => c.op === "update")!;
+    expect(Date.parse(String(upd.values?.expires_at))).toBe(Date.parse(current) + 30 * 86_400_000);
+    expect(upd.filters).toEqual(expect.arrayContaining([["eq", "expires_at", current]]));
+  });
+
+  it("extendedExpiry: counts from now once expired, and never past a year", () => {
+    const now = new Date("2027-03-01T00:00:00Z");
+    expect(extendedExpiry("2027-02-01T00:00:00Z", now)?.toISOString()).toBe("2027-03-31T00:00:00.000Z");
+    expect(extendedExpiry("2027-03-11T00:00:00Z", now)?.toISOString()).toBe("2027-04-10T00:00:00.000Z");
+    expect(extendedExpiry("2028-02-20T00:00:00Z", now)).toBeNull();
   });
 
   it("is refused before sending and for other salespeople", async () => {

@@ -34,6 +34,16 @@ export type Result<T = undefined> =
   | { ok: false; message: string; code?: string; loggingFailed?: boolean };
 
 export const LINK_LIFETIME_DAYS = 30; // A25: client links expire 30 days after sending
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_LINK_DAYS = 365;
+
+/** Extend adds LINK_LIFETIME_DAYS to the current expiry (or to now, if it has passed). Null when that
+ *  would leave the link open for more than a year, so a client link never stays open indefinitely. */
+export function extendedExpiry(current: string | null, now: Date): Date | null {
+  const from = Math.max(now.getTime(), current ? Date.parse(current) || 0 : 0);
+  const next = from + LINK_LIFETIME_DAYS * DAY_MS;
+  return next - now.getTime() > MAX_LINK_DAYS * DAY_MS ? null : new Date(next);
+}
 export const MAX_SECTION_CHARS = 20_000;
 export const MAX_COMMENT_CHARS = 2000;
 
@@ -1232,9 +1242,15 @@ export async function manageClientLink(db: Db, user: CurrentUser, proposalId: st
     return log.result({ ok: true, message: expired ? "Link restored, but it has expired: extend it so the client can open it." : "Link restored" });
   }
 
-  // Extend: open for LINK_LIFETIME_DAYS from now. The same link keeps working; nothing is re-sent.
-  const expires = new Date(Date.now() + LINK_LIFETIME_DAYS * 24 * 60 * 60 * 1000);
-  const { data, error } = await db.from("proposals").update({ expires_at: expires.toISOString() }).eq("id", proposalId).eq("status", "sent").select("id");
+  // Extend: LINK_LIFETIME_DAYS more, counted from the current expiry, or from now if it has already
+  // passed. (It used to count from now, so extending a fresh link did nothing: side-panel finding.)
+  // The same link keeps working; nothing is re-sent. Capped at a year from now.
+  const expires = extendedExpiry(p.expires_at, new Date());
+  if (!expires) return log.result({ ok: false, message: "The link is already open for a year, the most it can be." });
+  let update = db.from("proposals").update({ expires_at: expires.toISOString() }).eq("id", proposalId).eq("status", "sent");
+  // Only if nobody changed the expiry since this page loaded, so two clicks add 30 days each, never 60 by accident.
+  update = p.expires_at ? update.eq("expires_at", p.expires_at) : update.is("expires_at", null);
+  const { data, error } = await update.select("id");
   if (error || !data || data.length === 0) return { ok: false, message: "The link could not be extended. Reload and try again." };
   await log.event({
     type: "link_extended",

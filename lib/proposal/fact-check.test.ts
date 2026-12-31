@@ -119,3 +119,18 @@ describe("badly written amounts (idea from a peer app review, 31 Dec)", () => {
     expect([...newFactKeys("Fee: $1,200.", "Fee: $1,2,00.")]).toEqual([]);
   });
 });
+
+describe("stillPresent (checked list follows the current text)", () => {
+  it("hides a confirmation once its value is no longer in that section", async () => {
+    const { stillPresent } = await import("./fact-context");
+    const checked = [
+      { section_id: "t", flagged_value: "8 weeks" },
+      { section_id: "p", flagged_value: "£999" },
+    ];
+    const sections = [
+      { id: "t", content: "Shortlists within 2 weeks." },
+      { id: "p", content: "Setup fee £999." },
+    ];
+    expect(stillPresent(checked, sections)).toEqual([{ section_id: "p", flagged_value: "£999" }]);
+  });
+});

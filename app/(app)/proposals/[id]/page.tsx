@@ -20,7 +20,7 @@ import { relativeTime, ROLE_WORD } from "@/lib/proposal/dashboard";
 import { changedUnitDetails, changesSince, milestones, nextStepNote, openNotes, roleVerb, showChangesSince } from "@/lib/proposal/editor-view";
 import { contentFingerprint } from "@/lib/proposal/fingerprint";
 import { formatCallDate } from "@/lib/proposal/placeholders";
-import { countFlags, flagsFor, loadFactContext, type FactContext } from "@/lib/proposal/fact-context";
+import { countFlags, flagsFor, loadFactContext, stillPresent, type FactContext } from "@/lib/proposal/fact-context";
 import { LOCK_WINDOW_MS } from "@/lib/proposal/editor-view";
 import { canApprove, canDismissFlag, canManageLink, canRegenerate, changesUnanswered, canEdit, canGenerate, canRequestChanges, canSend, canSubmit } from "@/lib/proposal/rules";
 import { DOCUMENT_LAYOUT, findNeedsInput, gapMarkers, SECTION_KEYS, SECTION_LABELS, type SectionKey } from "@/lib/proposal/sections";
@@ -337,13 +337,13 @@ async function Editor({ params }: { params: Params }) {
           )}
 
           <article aria-label={`Proposal for ${p.company_name}`} className="animate-fade-in overflow-hidden rounded-doc border border-line bg-paper shadow-doc">
-            <header className="relative border-b border-line px-6 pt-12 pb-9 sm:px-16 sm:pt-14">
+            <header className="relative flow-root border-b border-line px-6 pt-12 pb-9 sm:px-16 sm:pt-14">
               {approved && (
                 <ApprovalSeal
                   date={fmtDate(p.approved_at)}
                   by={nameOf(p.approved_by) ?? "Koya Talent"}
                   stamp={stamp}
-                  className="absolute top-6 right-5 size-24 sm:top-20 sm:right-14 sm:size-28"
+                  className="float-right mb-3 ml-4 size-24 sm:mt-8 sm:size-28"
                 />
               )}
               <p className="text-[11px] font-bold tracking-[0.16em] text-primary">KOYA TALENT</p>
@@ -541,7 +541,7 @@ async function Editor({ params }: { params: Params }) {
                     reason: f.reason,
                   })),
                 )}
-                checked={(factContext?.dismissed ?? []).map((d) => ({
+                checked={stillPresent(factContext?.dismissed ?? [], sections as { id: string; content: string }[]).map((d) => ({
                   id: d.id,
                   value: d.flagged_value,
                   sectionLabel: views.find((v) => v.id === d.section_id)?.label ?? "a section",
