@@ -16,7 +16,7 @@ const base = { model: "claude-sonnet-5-6", intake, supportingText: "", sectionKe
 describe("revise prompt", () => {
   it("keeps every strict rule of the full draft", () => {
     expect(REVISE_SYSTEM_PROMPT).toContain(STRICT_RULES);
-    expect(REVISE_SYSTEM_PROMPT).not.toContain("—");
+    expect(REVISE_SYSTEM_PROMPT).not.toContain("\u2014");
   });
 
   it("wraps the instruction and other sections as data, and neutralises tags hidden in them", () => {
