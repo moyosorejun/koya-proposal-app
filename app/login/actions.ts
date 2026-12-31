@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { safeNextPath } from "@/lib/safe-next";
 import { MESSAGES } from "@/lib/auth";
 import { logEvent } from "@/lib/events";
+import { signInFailure, type SignInFailure } from "@/lib/sign-in-failure";
 
 export type SignInState = { error: string | null; email: string };
 
@@ -19,15 +20,23 @@ const signInSchema = z.object({
 const WRONG_DETAILS = "Email or password is incorrect.";
 const UNAVAILABLE = "Sign-in is not available right now. Wait a minute and try again.";
 
-type FailReason = "invalid_credentials" | "auth_unavailable" | "no_profile";
+type FailReason = SignInFailure | "no_profile";
 
-/** D22: failed sign-ins are logged with the email typed and a reason code. Never the password. */
-async function failed(email: string, reason: FailReason, shown: string): Promise<SignInState> {
+const FAIL_MESSAGES: Record<SignInFailure, string> = {
+  invalid_credentials: WRONG_DETAILS,
+  auth_unavailable: UNAVAILABLE,
+  rate_limited: "Too many sign-in attempts in a short time. Wait 5 minutes, then try again.",
+  not_confirmed: "This account has not been confirmed yet. Ask an admin to confirm it in Supabase.",
+  blocked: "This account is blocked. Ask an admin.",
+};
+
+/** D22: failed sign-ins are logged with the email typed, a reason and Supabase's own code. Never the password. */
+async function failed(email: string, reason: FailReason, shown: string, code: string | null = null): Promise<SignInState> {
   await logEvent({
     type: "sign_in_failed",
     status: "error",
     message: `Sign-in failed (${reason.replaceAll("_", " ")}).`,
-    detail: { email, reason },
+    detail: { email, reason, code },
   });
   return { error: shown, email };
 }
@@ -42,17 +51,21 @@ export async function signIn(_prev: SignInState, formData: FormData): Promise<Si
   }
 
   const supabase = await createClient();
-  let authFailed: "invalid_credentials" | "auth_unavailable" | null = null;
+  let authFailed: FailReason | null = null;
+  let authCode: string | null = null;
 
   try {
     const { error } = await supabase.auth.signInWithPassword(parsed.data);
-    if (error) authFailed = (error.status ?? 0) >= 500 ? "auth_unavailable" : "invalid_credentials";
+    if (error) {
+      authCode = error.code ?? null;
+      authFailed = signInFailure(error.status ?? 0, error.code);
+    }
   } catch {
     authFailed = "auth_unavailable";
   }
 
-  if (authFailed === "auth_unavailable") return failed(email, authFailed, UNAVAILABLE);
-  if (authFailed === "invalid_credentials") return failed(email, authFailed, WRONG_DETAILS);
+  // Each refusal gets its own message: a rate limit is not a wrong password (31 Dec finding).
+  if (authFailed) return failed(email, authFailed, FAIL_MESSAGES[authFailed], authCode);
 
   // Correct password, but is this account set up for this app? (For example, an old Week 2 user.)
   const { data: claims } = await supabase.auth.getClaims();
