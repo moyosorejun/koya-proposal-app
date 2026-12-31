@@ -575,7 +575,8 @@ async function Editor({ params }: { params: Params }) {
             </RailBlock>
           )}
 
-          {(usedMaterial.length > 0 || attached.length > 0) && status !== "sent" && status !== "sending" && (
+          {/* Shown in every status, sent included: a record of what Claude was given (side-panel finding 3.2). */}
+          {(usedMaterial.length > 0 || attached.length > 0) && (
             <RailBlock title="Used from your supporting notes">
               {attached.length > 0 && (
                 <p className="mb-2 text-[12.5px] text-faint">

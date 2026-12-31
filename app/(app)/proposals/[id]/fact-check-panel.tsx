@@ -41,7 +41,14 @@ export function FactCheckPanel({
           The fact check could not run, so submit and approval are blocked. Reload the page in a minute.
         </p>
       ) : flags.length === 0 ? (
-        <p className="text-soft">Every price, date and number matches the intake, the notes or the standard terms.</p>
+        checked.length === 0 ? (
+          <p className="text-soft">Every price, date and number matches the intake, the notes or the standard terms.</p>
+        ) : (
+          // Side-panel finding: "everything matches" was not true once a person had accepted a value.
+          <p className="text-soft">
+            Nothing left to resolve. {checked.length} {checked.length === 1 ? "value is" : "values are"} not in the inputs and {checked.length === 1 ? "was" : "were"} accepted by a person: read the reasons below before approving.
+          </p>
+        )
       ) : (
         <>
           <p className="mb-2 text-[12.5px] text-faint">Not found in the inputs. Fix the text, or dismiss with a reason. Submit and approval wait until each is resolved.</p>
@@ -68,7 +75,7 @@ export function FactCheckPanel({
       )}
 
       {checked.length > 0 && (
-        <details className="mt-3">
+        <details className="mt-3" open={flags.length === 0}>
           <summary className="cursor-pointer py-1 font-semibold text-primary hover:underline">
             {checked.length} {checked.length === 1 ? "value" : "values"} checked by a person
           </summary>
