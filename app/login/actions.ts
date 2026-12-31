@@ -62,11 +62,11 @@ export async function signIn(_prev: SignInState, formData: FormData): Promise<Si
     : { data: null, error: null };
 
   if (profileError) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     return failed(email, "auth_unavailable", UNAVAILABLE);
   }
   if (!profile) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     return failed(email, "no_profile", MESSAGES.noProfile);
   }
 

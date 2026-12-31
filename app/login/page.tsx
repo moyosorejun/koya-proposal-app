@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Wordmark } from "@/components/ui/wordmark";
+import { PromiseLine } from "@/components/ui/promise-line";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "Sign in | Koya Proposals" };
@@ -54,9 +55,7 @@ export default function LoginPage() {
           <h2 className="font-serif text-[30px] leading-tight font-medium text-ink">Sign in</h2>
           <p className="mt-1 text-faint">Use your Koya Talent account.</p>
           {/* Says what the tool is and its one promise, on every screen width (the left panel is hidden on phones). */}
-          <p className="mt-3 mb-7 text-[13.5px] text-soft">
-            The Koya sales team&rsquo;s proposal tool. Claude drafts, and nothing reaches a client until an approver signs it off.
-          </p>
+          <PromiseLine className="mt-4 mb-7" />
           <Suspense fallback={<LoginFormSkeleton />}>
             <LoginForm />
           </Suspense>

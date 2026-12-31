@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
     await logEvent({ type: "signed_out", status: "info", message: "Signed out.", actorId: state.user.id });
   }
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  await supabase.auth.signOut({ scope: "local" });
   // 303 turns the POST into a GET of the login page.
   return NextResponse.redirect(login, 303);
 }

@@ -33,6 +33,7 @@ import {
   type WaitingKind,
 } from "@/lib/proposal/dashboard";
 import { DASHBOARD_LIMIT, loadDashboard } from "@/lib/proposal/dashboard-data";
+import { PromiseLine } from "@/components/ui/promise-line";
 import { viewerTimeZone } from "@/lib/time-zone-server";
 
 export const metadata: Metadata = { title: "Proposals | Koya Proposals" };
@@ -105,6 +106,7 @@ async function Dashboard({ searchParams }: { searchParams: SearchParams }) {
         <h1 className="font-serif text-[34px] leading-[1.1] font-medium tracking-[-0.015em] text-ink">
           {greeting(now, timeZone)}, {firstName}
         </h1>
+        <PromiseLine className="mt-3" />
       </div>
       <ButtonLink href="/proposals/new" className="h-10">
         <PlusIcon /> New proposal
