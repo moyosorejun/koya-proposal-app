@@ -32,6 +32,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { extractDocument, MAX_TEXT_CHARS, MAX_UPLOAD_BYTES } from "@/lib/documents/extract";
 import { logEvent } from "@/lib/events";
 import { notify, type NotifyKind } from "@/lib/notify";
+import { DUPLICATE_WINDOW_DAYS, findDuplicates, priceMismatch, type OpenProposal } from "@/lib/proposal/intake-checks";
+import { createClient } from "@/lib/supabase/server";
 
 export type ActionState = { ok: boolean | null; message: string; at?: number };
 export type IntakeState = { error: string | null; fieldErrors: FieldErrors; values: Record<string, string>; at?: number };
@@ -116,9 +118,55 @@ export async function createAndGenerate(_prev: IntakeState, formData: FormData):
     return { error: created.message, fieldErrors: {}, values: { ...parsed.intake, supporting_text: parsed.supportingText }, at: Date.now() };
   }
   const id = created.data.id;
+  // A18 / E38: the Review step warned about an open proposal for this client; going ahead is logged.
+  const dupes = await openProposals(db).then((rows) => findDuplicates(rows.filter((r) => r.id !== id), { company: parsed.intake.company_name, email: parsed.intake.client_email }));
+  if (dupes.length) {
+    await logEvent({
+      type: "duplicate_override",
+      status: "info",
+      message: `Created although ${dupes.length === 1 ? "an open proposal" : `${dupes.length} open proposals`} for this client already existed (${dupes.map((d) => d.company_name).join(", ")}).`,
+      proposalId: id,
+      actorId: auth.user.id,
+      detail: { existing: dupes.map((d) => d.id) },
+    }).catch(() => undefined);
+  }
+  // Price consistency: the notes name a price the pricing field does not. The proposal uses the pricing field.
+  const mismatch = priceMismatch(parsed.intake.estimated_pricing ?? "", [parsed.supportingText, doc.success ? doc.data.text : ""].join("\n"));
+  if (mismatch) {
+    await logEvent({
+      type: "price_mismatch",
+      status: "info",
+      message: `The notes mention ${mismatch.notes.join(", ")}, but the pricing field says ${mismatch.field.join(", ") || "no price"}. The proposal uses the pricing field.`,
+      proposalId: id,
+      actorId: auth.user.id,
+      detail: mismatch,
+    }).catch(() => undefined);
+  }
   const generated = await generateDraft(db, auth.user, id, makeClaude);
   revalidatePath("/proposals");
   redirect(`/proposals/${id}?${new URLSearchParams({ notice: generated.ok ? "generated" : "generation_failed" })}`);
+}
+
+/** Open proposals from the last 14 days (A18). Empty when they cannot be read: the warning is a help, not a gate. */
+async function openProposals(db: { from: ReturnType<typeof createAdminClient>["from"] }): Promise<(OpenProposal & { salesperson_name: string })[]> {
+  const since = new Date(Date.now() - DUPLICATE_WINDOW_DAYS * 24 * 3600_000).toISOString();
+  const { data, error } = await db.from("proposals").select("id, company_name, client_email, status, created_at, salesperson_name").neq("status", "sent").gte("created_at", since).limit(500);
+  return error || !data ? [] : (data as (OpenProposal & { salesperson_name: string })[]);
+}
+
+/** Called by the intake's Review step: open proposals for the same client email or company (A18, E38). */
+export async function checkDuplicateAction(input: { company: string; email: string }): Promise<{ ok: true; matches: { id: string; company: string; owner: string; createdAt: string; status: string }[] } | { ok: false }> {
+  const auth = await authorizeAction();
+  if (!auth.ok) return { ok: false };
+  const typed = z.object({ company: z.string().max(200), email: z.string().max(320) }).safeParse(input);
+  if (!typed.success) return { ok: false };
+  const rows = await openProposals(await createClient());
+  return {
+    ok: true,
+    matches: findDuplicates(rows, typed.data)
+      .slice(0, 3)
+      .map((r) => ({ id: r.id, company: r.company_name, owner: (r as { salesperson_name?: string }).salesperson_name ?? "", createdAt: r.created_at, status: r.status })),
+  };
 }
 
 export async function generateAction(_prev: ActionState, formData: FormData): Promise<ActionState> {

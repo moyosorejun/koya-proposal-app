@@ -12,6 +12,7 @@ import { FIELD_EXAMPLES, FIELD_HINTS, FIELD_LABELS, latestAllowedCallDate, LIMIT
 import { draftKey, filledCount, hasTyping, firstStepWithError, parseDraft, readiness, STEPS, validateStep, type FormField, type StepIndex } from "@/lib/intake-steps";
 import { createAndGenerate, type IntakeState } from "../actions";
 import { DocumentUpload, type UploadedDoc } from "./document-upload";
+import { IntakeWarnings } from "./intake-warnings";
 
 const initial: IntakeState = { error: null, fieldErrors: {}, values: {} };
 /** Today in the person's own time zone, as YYYY-MM-DD: the latest date the picker offers. */
@@ -352,6 +353,15 @@ function IntakeFormBody({
                 )}
                 <p className="mt-2 text-[13px] text-faint">Missing facts become [Needs input] markers that you fill before submitting. Nothing is invented.</p>
               </div>
+            )}
+            {i === 2 && (
+              <IntakeWarnings
+                active={step === 2}
+                company={values.company_name ?? ""}
+                email={values.client_email ?? ""}
+                pricing={values.estimated_pricing ?? ""}
+                notes={[values.supporting_text ?? "", doc?.text ?? ""].join("\n")}
+              />
             )}
           </fieldset>
         ))}

@@ -194,6 +194,8 @@ async function Editor({ params }: { params: Params }) {
   const totalGaps = sections.reduce((n, s) => n + findNeedsInput(s.content).length, 0);
   const comments = commentsRes.data ?? [];
   const events = eventsRes.data ?? [];
+  /** Price consistency: logged at creation when the notes named a price the pricing field did not. */
+  const priceNote = events.find((e) => e.type === "price_mismatch")?.message ?? null;
   const lastComment = comments[0] ?? null;
   const lastSubmittedAt = events.find((e) => e.type === "submitted")?.created_at ?? null;
   const changesRequested = status === "in_review" && Boolean(lastComment) && (!lastSubmittedAt || lastComment!.created_at > lastSubmittedAt);
@@ -598,6 +600,11 @@ async function Editor({ params }: { params: Params }) {
                   when: relativeTime(d.dismissed_at, now, timeZone),
                 }))}
               />
+              {priceNote && (
+                <p className="mt-3 rounded-control border border-sun/40 bg-sun-tint px-3 py-2 text-[14px] text-sun-ink">
+                  <b className="font-semibold">Price check:</b> {priceNote}
+                </p>
+              )}
             </RailBlock>
           )}
 
