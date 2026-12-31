@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
@@ -30,32 +30,47 @@ export function TermsEditor({ terms, canEdit }: { terms: TermRow[]; canEdit: boo
   const next = Math.min(50, Math.max(0, ...terms.map((t) => t.position)) + 1);
   return (
     <div className="flex flex-col gap-4">
+      {/* Keyed by id only, so a save does not remount the form and lose its "Saved" message. */}
       {terms.map((t) => (
-        <TermForm key={`${t.id}-${t.label}-${t.body}-${t.position}-${t.active}`} term={t} />
+        <TermForm key={t.id} term={t} />
       ))}
-      <TermForm key={`new-${terms.length}`} term={{ id: "", label: "", body: "", position: next, active: true }} />
+      <TermForm key="new" term={{ id: "", label: "", body: "", position: next, active: true }} />
     </div>
   );
 }
 
 function TermForm({ term }: { term: TermRow }) {
   const [state, action, pending] = useActionState(saveTermAction, idle);
-  useActionToast(state);
   const isNew = !term.id;
+  // Controlled fields: a refused save keeps what the admin typed instead of snapping back to the
+  // saved values, so the error sits next to the value that caused it.
+  const [label, setLabel] = useState(term.label);
+  const [body, setBody] = useState(term.body);
+  const [position, setPosition] = useState(String(term.position));
+  const [active, setActive] = useState(term.active);
+  const clearNew = useCallback(() => {
+    if (!isNew) return;
+    setLabel("");
+    setBody("");
+    setActive(true);
+    setPosition((p) => String(Math.min(50, (Number(p) || 0) + 1)));
+  }, [isNew]);
+  useActionToast(state, clearNew);
   return (
     <form action={action} className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-5">
       <input type="hidden" name="id" value={term.id} />
       {isNew && <h2 className="font-serif text-xl font-medium text-ink">Add a term</h2>}
       <div className="grid gap-4 sm:grid-cols-[1fr_110px]">
-        <Field name="label" label="Name" defaultValue={term.label} limit={60} readOnly={pending} placeholder="Retained search fee" />
-        <Field name="position" label="Order" type="number" min={1} max={50} defaultValue={String(term.position)} readOnly={pending} />
+        <Field name="label" label="Name" value={label} onChange={(e) => setLabel(e.target.value)} limit={60} readOnly={pending} placeholder="Retained search fee" />
+        <Field name="position" label="Order" type="number" min={1} max={50} value={position} onChange={(e) => setPosition(e.target.value)} readOnly={pending} />
       </div>
       <Field
         multiline
         name="body"
         label="Text added to the pricing field"
         hint="Write it as the client should read it, with the exact figures."
-        defaultValue={term.body}
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
         limit={500}
         rows={2}
         readOnly={pending}
@@ -63,7 +78,7 @@ function TermForm({ term }: { term: TermRow }) {
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <label className="flex items-center gap-2 text-[14px] text-ink">
-          <input type="checkbox" name="active" defaultChecked={term.active} disabled={pending} className="size-4 accent-primary" />
+          <input type="checkbox" name="active" checked={active} onChange={(e) => setActive(e.target.checked)} disabled={pending} className="size-4 accent-primary" />
           Offered on the intake
         </label>
         <Button type="submit" size="sm" pending={pending} pendingLabel="Saving...">
