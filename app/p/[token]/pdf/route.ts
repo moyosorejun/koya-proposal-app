@@ -9,7 +9,14 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const view = await loadClientView(createAdminClient(), token);
+  // A database or settings failure is a friendly "try again" for the client, never a raw 500 (row 15).
+  let view: Awaited<ReturnType<typeof loadClientView>>;
+  try {
+    view = await loadClientView(createAdminClient(), token);
+  } catch (err) {
+    console.error(`[pdf] client PDF could not be loaded: ${err instanceof Error ? err.message : String(err)}`);
+    return unavailable();
+  }
   if (view.kind !== "ok") {
     return new Response("This proposal is not available.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
   }
@@ -34,6 +41,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
     });
   } catch (err) {
     await logEvent({ type: "pdf_download_failed", status: "error", message: "The client could not download the PDF.", proposalId: p.id, detail: { error: err } });
-    return new Response("The PDF could not be created right now. Please try again in a minute.", { status: 500, headers: { "content-type": "text/plain; charset=utf-8" } });
+    return unavailable();
   }
+}
+
+function unavailable() {
+  return new Response("The PDF cannot be downloaded right now. Please try again in a minute, or reply to the email you received.", {
+    status: 503,
+    headers: { "content-type": "text/plain; charset=utf-8", "retry-after": "60", "cache-control": "no-store" },
+  });
 }

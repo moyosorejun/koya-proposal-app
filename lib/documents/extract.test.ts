@@ -2,7 +2,7 @@ import { createElement as h } from "react";
 import { Document, Page, renderToBuffer, Text } from "@react-pdf/renderer";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
-import { extractDocument, MAX_TEXT_CHARS, tidy } from "./extract";
+import { docxXmlSize, extractDocument, MAX_DOCX_XML_BYTES, MAX_TEXT_CHARS, tidy } from "./extract";
 
 const file = (name: string, bytes: Uint8Array) => ({ name, size: bytes.length, bytes });
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -69,5 +69,29 @@ describe("extractDocument (R4, E10)", () => {
 
   it("tidy keeps paragraphs and drops extra spacing", () => {
     expect(tidy("a  b\r\n\r\n\r\nc \n")).toBe("a b\n\nc");
+  });
+});
+
+describe("zip-bomb guard and time limit (Phase 4a, row 10)", () => {
+  it("measures a normal .docx's XML from its zip directory, without unpacking", async () => {
+    const size = docxXmlSize(await docx(["Short notes."]));
+    expect(size).toBeGreaterThan(100);
+    expect(size).toBeLessThan(MAX_DOCX_XML_BYTES);
+  });
+
+  it("refuses a .docx whose XML would unpack past the limit, before reading it", async () => {
+    const zip = new JSZip();
+    zip.file("word/document.xml", "<w:t>" + "a".repeat(MAX_DOCX_XML_BYTES + 1024) + "</w:t>");
+    const bomb = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+    expect(bomb.length).toBeLessThan(200_000); // tiny on disk
+    const r = await extractDocument(file("bomb.docx", bomb));
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.message).toMatch(/unpacks to far more than a normal document/);
+  });
+
+  it("refuses a .docx whose zip directory cannot be read", async () => {
+    const broken = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(docxXmlSize(broken)).toBeNull();
+    expect((await extractDocument(file("broken.docx", broken))).ok).toBe(false);
   });
 });

@@ -92,9 +92,15 @@ async function ClientProposal({ params }: { params: Params }) {
 
   // A23 / E44: count the view after the page is sent. Signed-in team members are not counted.
   const userAgent = (await headers()).get("user-agent");
-  const supabase = await createClient();
-  const { data: claims } = await supabase.auth.getClaims();
-  const isTeamMember = Boolean(claims?.claims?.sub);
+  // If the sign-in service is down this check must not stop the client reading: count the view instead.
+  let isTeamMember = false;
+  try {
+    const supabase = await createClient();
+    const { data: claims } = await supabase.auth.getClaims();
+    isTeamMember = Boolean(claims?.claims?.sub);
+  } catch {
+    isTeamMember = false;
+  }
   after(async () => {
     try {
       await recordClientView(createAdminClient(), p.id, { isTeamMember, userAgent });

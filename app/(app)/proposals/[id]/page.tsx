@@ -137,12 +137,30 @@ async function Editor({ params }: { params: Params }) {
   const lastFailureCode = (failRes.data?.[0]?.detail as { code?: string } | undefined)?.code;
   const recoverable = status === "generation_failed" && (lastFailureCode === "save_failed" || lastFailureCode === "status_update_failed");
 
+  // Without the sections the page would look like an empty draft, which is wrong: say so instead (row 5).
+  if (sectionsRes.error) {
+    return (
+      <div className="mx-auto max-w-[740px] px-4 py-10">
+        <Alert title="The proposal text could not load." action={<RefreshButton />}>
+          Nothing was changed. Check your connection, then reload. If it keeps failing, an admin can check the Health page.
+        </Alert>
+      </div>
+    );
+  }
   const sections = (sectionsRes.data ?? []).filter((s) => (SECTION_KEYS as readonly string[]).includes(s.key));
   const sectionIds = sections.map((s) => s.id);
   const versionsRes = sectionIds.length
     ? await db.from("section_versions").select("section_id, version, source, created_at, content, created_by, instruction").in("section_id", sectionIds).order("version", { ascending: false })
     : { data: [] as { section_id: string; version: number; source: string; created_at: string; content: string; created_by: string; instruction: string | null }[] };
   const versions = versionsRes.data ?? [];
+  // Each other read can fail on its own; the page names what is missing instead of showing it as empty (row 5).
+  const missingParts = [
+    eventsRes.error || genRes.error || failRes.error ? "the activity log" : null,
+    commentsRes.error ? "the approver's comments" : null,
+    deliveriesRes.error ? "the delivery record" : null,
+    "error" in versionsRes && versionsRes.error ? "the section history" : null,
+    profilesRes.error ? "people's names" : null,
+  ].filter((x): x is string => x !== null);
   // The fact check (A6): worked out from the current text on every load, so it is never stale.
   let factContext: FactContext | null = null;
   try {
@@ -268,7 +286,8 @@ async function Editor({ params }: { params: Params }) {
     submit: canSubmit(actor, facts, totalGaps, changesRequested && changesUnanswered(lastComment?.created_at, versions.map((v) => String(v.created_at))), openFlags),
     approve: canApprove(actor, facts, openFlags),
     requestChanges: canRequestChanges(actor, facts),
-    send: canSend(actor, facts),
+    // Fails closed: without the delivery record the page cannot tell whether this version was already emailed.
+    send: deliveriesRes.error ? "The delivery record could not load, so Send is off. Reload the page." : canSend(actor, facts),
   };
   const mainReason =
     status === "draft" || status === "generation_failed" ? reasons.generate
@@ -296,6 +315,13 @@ async function Editor({ params }: { params: Params }) {
         <FlashToast messages={NOTICES} />
       </Suspense>
       {live && <AutoRefresh />}
+      {missingParts.length > 0 && (
+        <div className="px-4 pt-3 sm:px-7">
+          <Alert tone="attention" title="Part of this page could not load." action={<RefreshButton />}>
+            Missing: {missingParts.join(", ")}. What is shown is correct, but incomplete. Reload the page.
+          </Alert>
+        </div>
+      )}
 
       {/* Top bar: where you are, the status, the contents, who you are, and the one action that matters. */}
       <div className="sticky top-14 z-20 flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-line bg-[#FAFAF8]/95 px-4 py-2.5 backdrop-blur sm:px-7 md:top-0">
