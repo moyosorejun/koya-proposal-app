@@ -28,13 +28,14 @@ export function canEdit(a: Actor, p: ProposalFacts): Verdict {
   return null;
 }
 
-export function canSubmit(a: Actor, p: ProposalFacts, needsInputCount: number, unansweredChanges = false): Verdict {
+export function canSubmit(a: Actor, p: ProposalFacts, needsInputCount: number, unansweredChanges = false, openFlags = 0): Verdict {
   if (!isOwner(a, p)) return "Only the salesperson who owns this proposal can submit it.";
   if (p.status === "pending_approval") return "Already waiting for an approver.";
   if (p.status !== "in_review") return "Only a proposal in review can be submitted.";
   if (needsInputCount > 0) {
     return `Fill ${needsInputCount} ${needsInputCount === 1 ? "gap" : "gaps"} marked [Needs input] first.`;
   }
+  if (openFlags > 0) return factFlagReason(openFlags);
   if (unansweredChanges) return "Edit the proposal to answer the approver's comment, then resubmit.";
   return null;
 }
@@ -51,10 +52,41 @@ export function changesUnanswered(lastCommentAt: string | null | undefined, sect
   return sectionUpdatedAt.every((t) => !(Date.parse(t) > comment));
 }
 
-export function canApprove(a: Actor, p: ProposalFacts): Verdict {
+export function canApprove(a: Actor, p: ProposalFacts, openFlags = 0): Verdict {
   if (a.role !== "approver") return "Only an approver can approve.";
   if (isOwner(a, p)) return "You created this proposal, so another approver must approve it.";
   if (p.status !== "pending_approval") return "Only a proposal waiting for approval can be approved.";
+  if (openFlags > 0) return factFlagReason(openFlags);
+  return null;
+}
+
+/** E25: a price, date or number nobody gave us blocks submit and approval until a person resolves it. */
+export function factFlagReason(openFlags: number): string {
+  return `Resolve ${openFlags} fact-check ${openFlags === 1 ? "flag" : "flags"} first: fix the text, or dismiss with a reason.`;
+}
+
+/** Revise with Claude (R5): never while waiting for approval, sending or sent (CLAUDE.md rule 5, E43). */
+export function canRegenerate(a: Actor, p: ProposalFacts): Verdict {
+  if (!isOwner(a, p) && a.role !== "approver") return "Only the owner or an approver can revise this proposal.";
+  if (p.status === "sent") return "This proposal has been sent and can no longer change.";
+  if (p.status === "sending") return "Sending is in progress. Wait for it to finish.";
+  if (p.status === "pending_approval") return "This proposal is waiting for approval. An approver can request changes first.";
+  if (p.status === "generating") return "Wait for the draft to finish generating.";
+  if (p.status !== "in_review" && p.status !== "approved" && p.status !== "send_failed") return "Generate the draft first.";
+  return null;
+}
+
+/** Dismissing a fact-check flag: whoever may edit, or an approver reviewing it. */
+export function canDismissFlag(a: Actor, p: ProposalFacts): Verdict {
+  if (!isOwner(a, p) && a.role !== "approver") return "Only the owner or an approver can dismiss a flag.";
+  if (p.status !== "in_review" && p.status !== "pending_approval") return "Flags can be dismissed while the proposal is in review or waiting for approval.";
+  return null;
+}
+
+/** Revoke, restore or extend the client link (A12, E33). */
+export function canManageLink(a: Actor, p: ProposalFacts): Verdict {
+  if (!isOwner(a, p) && a.role !== "approver") return "Only the owner or an approver can change the client link.";
+  if (p.status !== "sent") return "The client link exists once the proposal is sent.";
   return null;
 }
 

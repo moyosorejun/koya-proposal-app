@@ -23,6 +23,8 @@ export type SectionView = {
   version: number;
   source: string | null;
   gapCount: number;
+  /** Fact-check flags open in this section (A6). */
+  flagCount: number;
   /** Changed since the approver's last comment (only while that comment is the open question). */
   changed: boolean;
   /** The paragraphs and list items that changed, to highlight. */
@@ -101,6 +103,11 @@ export function SectionCard({
         {section.gapCount > 0 && (
           <Chip tone="attention" className="py-0 text-[12px]">
             {section.gapCount} {section.gapCount === 1 ? "gap" : "gaps"}
+          </Chip>
+        )}
+        {section.flagCount > 0 && (
+          <Chip tone="attention" className="py-0 text-[12px]">
+            {section.flagCount} to check
           </Chip>
         )}
         <span className="tabular font-medium" title="Version and who wrote it">

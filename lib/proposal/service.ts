@@ -20,7 +20,9 @@ import { pdfFilename, renderProposalPdf } from "@/lib/pdf/proposal-pdf";
 import { contentFingerprint } from "./fingerprint";
 import { fillPlaceholders, formatCallDate, type NameFacts } from "./placeholders";
 import { commentHasSubstance } from "./comment-reasons";
-import { canApprove, changesUnanswered, canEdit, canGenerate, canRequestChanges, canSend, canSubmit, type Actor, type ProposalFacts } from "./rules";
+import { canApprove, canDismissFlag, changesUnanswered, canEdit, canGenerate, canRequestChanges, canSend, canSubmit, type Actor, type ProposalFacts } from "./rules";
+import { checkText, keyOf, newFactKeys } from "./fact-check";
+import { countFlags, flagsFor, loadFactContext, type SectionFlags } from "./fact-context";
 import { findNeedsInput, isSectionKey, SECTION_KEYS, sectionPosition, type SectionKey } from "./sections";
 
 export type Db = SupabaseClient;
@@ -114,6 +116,134 @@ export async function loadSections(db: Db, proposalId: string): Promise<SectionR
   return (data ?? []).filter((s) => isSectionKey(s.key)) as SectionRow[];
 }
 
+// ---------------------------------------------------------------- fact check (A6, D55)
+
+type FlagsNow = { ok: true; list: SectionFlags[]; count: number } | { ok: false };
+
+/** The open flags right now, worked out from the current text. ok: false means "could not check": fail closed. */
+async function factFlagsNow(db: Db, p: ProposalRow, sections: SectionRow[]): Promise<FlagsNow> {
+  try {
+    const ctx = await loadFactContext(db, p.id, p.intake);
+    const list = flagsFor(sections, ctx.allowed);
+    return { ok: true, list, count: countFlags(list) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+const describeFlags = (list: SectionFlags[]) =>
+  list.map((s) => `${s.key.replace(/_/g, " ")}: ${s.flags.map((f) => f.value).join(", ")}`).join("; ");
+
+/** After a draft or a revision by Claude: log what the fact check found, so it is in the history. */
+async function logFactCheck(db: Db, p: ProposalRow, sections: SectionRow[], log: Log, scope: string) {
+  const now = await factFlagsNow(db, p, sections);
+  if (!now.ok) {
+    await log.event({ type: "fact_check_failed", status: "error", message: `The fact check could not run after ${scope}. Submit and approval stay blocked until it can.` });
+    return;
+  }
+  if (now.count === 0) {
+    await log.event({ type: "fact_check_clean", status: "success", message: `Fact check after ${scope}: every price, date and number matches the inputs.` });
+    return;
+  }
+  await log.event({
+    type: "fact_check_flagged",
+    status: "info",
+    message: `Fact check after ${scope}: ${now.count} ${now.count === 1 ? "value is" : "values are"} not in the inputs (${describeFlags(now.list)}).`.slice(0, 1900),
+    detail: { flags: now.list },
+  });
+}
+
+/**
+ * A value a person typed by hand is their own input, not something Claude made up. It is stored
+ * as "checked by a person", with their name, so the approver can still see it (D55).
+ */
+async function confirmTypedFacts(db: Db, p: ProposalRow, user: CurrentUser, section: { id: string; key: string }, previous: string, next: string, log: Log) {
+  const typed = newFactKeys(previous, next);
+  if (typed.size === 0) return;
+  let flags;
+  try {
+    const ctx = await loadFactContext(db, p.id, p.intake);
+    flags = checkText(next, ctx.allowed).filter((f) => typed.has(f.key));
+  } catch {
+    await log.event({ type: "fact_check_failed", status: "error", message: `The fact check could not run after ${user.fullName} edited ${section.key.replace(/_/g, " ")}.` });
+    return;
+  }
+  if (flags.length === 0) return;
+  const now = new Date().toISOString();
+  const { error } = await db.from("fact_check_flags").insert(
+    flags.map((f) => ({
+      proposal_id: p.id,
+      section_id: section.id,
+      flagged_value: f.value,
+      reason: f.reason,
+      status: "dismissed",
+      dismissed_by: user.id,
+      dismiss_reason: `Typed by hand by ${user.fullName}.`,
+      dismissed_at: now,
+    })),
+  );
+  if (error) {
+    await log.event({ type: "fact_check_failed", status: "error", message: "Values typed by hand could not be recorded; they will show as flags.", detail: { error: error.message } });
+    return;
+  }
+  await log.event({
+    type: "fact_typed_by_hand",
+    status: "info",
+    message: `${user.fullName} typed ${flags.map((f) => f.value).join(", ")} in ${section.key.replace(/_/g, " ")} by hand. Shown to the approver as checked by a person.`,
+    detail: { values: flags.map((f) => f.value) },
+  });
+}
+
+export async function dismissFactFlag(
+  db: Db,
+  user: CurrentUser,
+  proposalId: string,
+  sectionId: string,
+  value: string,
+  rawReason: string,
+): Promise<Result> {
+  const log = new Log(proposalId, user.id);
+  const reason = rawReason.trim();
+  if (reason.length < 5) return { ok: false, message: "Write why this value is right (at least a few words), so the approver can see it." };
+  if (reason.length > 500) return { ok: false, message: "Keep the reason under 500 characters." };
+  const p = await loadProposal(db, proposalId);
+  if (!p) return { ok: false, message: "This proposal does not exist." };
+  const refusal = canDismissFlag(actorOf(user), factsOf(p));
+  if (refusal) {
+    await log.event({ type: "fact_dismiss_refused", status: "info", message: refusal });
+    return log.result({ ok: false, message: refusal });
+  }
+  const sections = await loadSections(db, proposalId);
+  const now = await factFlagsNow(db, p, sections);
+  if (!now.ok) return { ok: false, message: "The fact check could not load. Try again in a minute." };
+  const key = keyOf(value);
+  const flag = now.list.find((s) => s.sectionId === sectionId)?.flags.find((f) => f.key === key);
+  if (!flag) return { ok: true, message: "This value is no longer flagged." };
+
+  const { error } = await db.from("fact_check_flags").insert({
+    proposal_id: proposalId,
+    section_id: sectionId,
+    flagged_value: flag.value,
+    reason: flag.reason,
+    status: "dismissed",
+    dismissed_by: user.id,
+    dismiss_reason: reason,
+    dismissed_at: new Date().toISOString(),
+  });
+  if (error) {
+    await log.event({ type: "fact_dismiss_failed", status: "error", message: `Could not dismiss the flag on ${flag.value}.`, detail: { error: error.message } });
+    return log.result({ ok: false, message: "The flag could not be dismissed (database error). Try again." });
+  }
+  const section = sections.find((s) => s.id === sectionId);
+  await log.event({
+    type: "fact_flag_dismissed",
+    status: "success",
+    message: `${user.fullName} dismissed the fact-check flag on ${flag.value} in ${section?.key.replace(/_/g, " ") ?? "a section"}: "${reason.slice(0, 300)}"`,
+    detail: { value: flag.value, reason },
+  });
+  return log.result({ ok: true, message: "Flag dismissed" });
+}
+
 // ---------------------------------------------------------------- create
 
 export async function createProposal(db: Db, user: CurrentUser, intake: Intake, supportingText: string): Promise<Result<{ id: string }>> {
@@ -166,7 +296,14 @@ export async function createProposal(db: Db, user: CurrentUser, intake: Intake, 
 
 // ---------------------------------------------------------------- generate
 
-async function writeAiCalls(db: Db, proposalId: string, userId: string, calls: CallRecord[], log: Log) {
+async function writeAiCalls(
+  db: Db,
+  proposalId: string | null,
+  userId: string,
+  calls: CallRecord[],
+  log: Log,
+  sectionKey: SectionKey | null = null,
+) {
   for (const c of calls) {
     try {
       await write(() =>
@@ -174,7 +311,8 @@ async function writeAiCalls(db: Db, proposalId: string, userId: string, calls: C
           .from("ai_calls")
           .insert({
             proposal_id: proposalId,
-            section_key: null,
+            section_key: sectionKey,
+            purpose: c.purpose,
             model: c.model,
             input_tokens: c.input_tokens,
             output_tokens: c.output_tokens,
@@ -284,6 +422,8 @@ export async function generateDraft(db: Db, user: CurrentUser, proposalId: strin
 
   // "Gaps" always means [Needs input] markers in the text, the same count that blocks submit (D35).
   // The model's own list is kept as notes for the salesperson: it can hold warnings with no marker.
+  await logFactCheck(db, p, await loadSections(db, proposalId).catch(() => []), log, "the draft");
+
   const notes = result.output.gaps;
   const markers = SECTION_KEYS.reduce((n, key) => n + findNeedsInput(result.output.sections[key]).length, 0);
   await log.event({
@@ -370,6 +510,8 @@ export async function editSection(
     await log.event({ type: "version_save_failed", status: "error", message: `Saved ${section.key}, but its history entry failed.`, detail: { error: err } });
   }
 
+  await confirmTypedFacts(db, p, user, section, section.content, content, log);
+
   await log.event({
     type: "section_edited",
     status: "success",
@@ -399,9 +541,15 @@ export async function submitForApproval(db: Db, user: CurrentUser, proposalId: s
     return log.result({ ok: false, message: "Could not submit: the app could not check the approver's comments. Try again in a minute." });
   }
   const unanswered = changesUnanswered(lastComment?.created_at, sections.map((s) => s.updated_at));
-  const refusal = canSubmit(actorOf(user), factsOf(p), gaps.length, unanswered);
+  // Fail closed: if the fact check cannot run, nothing is submitted (E25).
+  const flags = await factFlagsNow(db, p, sections);
+  if (!flags.ok) {
+    await log.event({ type: "submit_refused", status: "error", message: "Submit refused: the fact check could not run." });
+    return log.result({ ok: false, message: "Could not submit: the fact check could not run. Try again in a minute." });
+  }
+  const refusal = canSubmit(actorOf(user), factsOf(p), gaps.length, unanswered, flags.count);
   if (refusal) {
-    await log.event({ type: "submit_refused", status: "info", message: refusal, detail: { gaps } });
+    await log.event({ type: "submit_refused", status: "info", message: flags.count && !gaps.length ? `${refusal} (${describeFlags(flags.list)})`.slice(0, 1900) : refusal, detail: { gaps, flags: flags.list } });
     return log.result({ ok: false, message: refusal });
   }
   const { data } = await db.from("proposals").update({ status: "pending_approval" }).eq("id", proposalId).eq("status", "in_review").select("id");
@@ -429,6 +577,15 @@ export async function approveProposal(db: Db, user: CurrentUser, proposalId: str
   if (gaps.length) {
     await log.event({ type: "approve_refused", status: "info", message: `Approval refused: ${gaps.length} [Needs input] markers remain.` });
     return log.result({ ok: false, message: `Cannot approve: ${gaps.length} [Needs input] ${gaps.length === 1 ? "marker remains" : "markers remain"}.` });
+  }
+
+  const flags = await factFlagsNow(db, p, sections);
+  if (!flags.ok || flags.count > 0) {
+    const message = flags.ok
+      ? `Cannot approve: ${flags.count} fact-check ${flags.count === 1 ? "flag is" : "flags are"} open (${describeFlags(flags.list)}). Request changes, or dismiss each with a reason.`
+      : "Cannot approve: the fact check could not run. Try again in a minute.";
+    await log.event({ type: "approve_refused", status: flags.ok ? "info" : "error", message: message.slice(0, 1900) });
+    return log.result({ ok: false, message });
   }
 
   const fingerprint = contentFingerprint(sections);

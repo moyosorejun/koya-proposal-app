@@ -12,6 +12,7 @@ import { parseIntakeForm, type FieldErrors } from "@/lib/intake";
 import {
   approveProposal,
   createProposal,
+  dismissFactFlag,
   editSection,
   generateDraft,
   requestChanges,
@@ -88,6 +89,24 @@ export async function editSectionAction(_prev: ActionState, formData: FormData):
   if (!input.success) return { ok: false, message: "The edit could not be read. Reload the page and try again.", at: Date.now() };
   const { proposalId, sectionId, version, content } = input.data;
   return done(await editSection(createAdminClient(), s.user, proposalId, sectionId, content, version), proposalId);
+}
+
+// ------------------------------------------------------------------ fact check (A6)
+
+export async function dismissFlagAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await signedIn();
+  if (s.error) return s.error;
+  const input = z
+    .object({ proposalId: uuid, sectionId: uuid, value: z.string().min(1).max(200), reason: z.string().max(2000) })
+    .safeParse({
+      proposalId: formData.get("proposalId"),
+      sectionId: formData.get("sectionId"),
+      value: formData.get("value"),
+      reason: formData.get("reason") ?? "",
+    });
+  if (!input.success) return { ok: false, message: "The request could not be read. Reload the page and try again.", at: Date.now() };
+  const { proposalId, sectionId, value, reason } = input.data;
+  return done(await dismissFactFlag(createAdminClient(), s.user, proposalId, sectionId, value, reason), proposalId);
 }
 
 // ------------------------------------------------------------------ approval

@@ -20,13 +20,15 @@ import { relativeTime, ROLE_WORD } from "@/lib/proposal/dashboard";
 import { changedUnitDetails, changesSince, milestones, nextStepNote, roleVerb, showChangesSince } from "@/lib/proposal/editor-view";
 import { contentFingerprint } from "@/lib/proposal/fingerprint";
 import { formatCallDate } from "@/lib/proposal/placeholders";
-import { canApprove, changesUnanswered, canEdit, canGenerate, canRequestChanges, canSend, canSubmit } from "@/lib/proposal/rules";
+import { countFlags, flagsFor, loadFactContext, type FactContext } from "@/lib/proposal/fact-context";
+import { canApprove, canDismissFlag, changesUnanswered, canEdit, canGenerate, canRequestChanges, canSend, canSubmit } from "@/lib/proposal/rules";
 import { DOCUMENT_LAYOUT, findNeedsInput, SECTION_KEYS, SECTION_LABELS, type SectionKey } from "@/lib/proposal/sections";
 import { isProposalStatus, type ProposalStatus } from "@/lib/status";
 import { createClient } from "@/lib/supabase/server";
 import { viewerTimeZone } from "@/lib/time-zone-server";
 import { ActionsPanel } from "./actions-panel";
 import { ContentsMenu, type ContentsItem } from "./contents-menu";
+import { FactCheckPanel } from "./fact-check-panel";
 import { AutoRefresh, SinceSeconds } from "./live-status";
 import { SectionCard, type SectionView } from "./section-card";
 
@@ -92,7 +94,7 @@ async function Editor({ params }: { params: Params }) {
   const { data: p, error } = await db
     .from("proposals")
     .select(
-      "id, created_by, client_name, client_email, company_name, date_of_call, salesperson_name, status, status_changed_at, approved_by, approved_at, share_token, sent_at, expires_at, first_viewed_at, view_count, last_error, created_at",
+      "id, created_by, client_name, client_email, company_name, date_of_call, salesperson_name, intake, status, status_changed_at, approved_by, approved_at, share_token, sent_at, expires_at, first_viewed_at, view_count, last_error, created_at",
     )
     .eq("id", id)
     .maybeSingle();
@@ -124,6 +126,19 @@ async function Editor({ params }: { params: Params }) {
     ? await db.from("section_versions").select("section_id, version, source, created_at, content").in("section_id", sectionIds).order("version", { ascending: false })
     : { data: [] as { section_id: string; version: number; source: string; created_at: string; content: string }[] };
   const versions = versionsRes.data ?? [];
+  // The fact check (A6): worked out from the current text on every load, so it is never stale.
+  let factContext: FactContext | null = null;
+  try {
+    factContext = sections.length ? await loadFactContext(db, id, p.intake as Record<string, unknown>) : null;
+  } catch {
+    factContext = null;
+  }
+  const factFailed = sections.length > 0 && factContext === null;
+  const sectionFlags = factContext ? flagsFor(sections, factContext.allowed) : [];
+  // If the check could not run, count one flag so submit and approve stay blocked (fail closed).
+  const openFlags = factFailed ? 1 : countFlags(sectionFlags);
+  const flagsBySection = new Map(sectionFlags.map((f) => [f.sectionId, f.flags.length]));
+
   const latestSource = new Map<string, string>();
   for (const v of versions) if (!latestSource.has(v.section_id)) latestSource.set(v.section_id, v.source);
 
@@ -178,6 +193,7 @@ async function Editor({ params }: { params: Params }) {
         version: s.current_version,
         source: latestSource.get(s.id) ?? null,
         gapCount,
+        flagCount: flagsBySection.get(s.id) ?? 0,
         changed: change.changed,
         changedUnits: change.changed ? changedUnitDetails(change.previous ?? "", s.content) : [],
       });
@@ -187,7 +203,7 @@ async function Editor({ params }: { params: Params }) {
         label: grouped ? (part.subheading ?? SECTION_LABELS[part.key]) : block.title,
         number: grouped ? null : block.number,
         sub: grouped,
-        mark: gapCount > 0 ? "gap" : change.changed ? "changed" : null,
+        mark: gapCount > 0 || flagsBySection.has(s.id) ? "gap" : change.changed ? "changed" : null,
       });
     });
   }
@@ -210,8 +226,8 @@ async function Editor({ params }: { params: Params }) {
 
   const reasons = {
     generate: canGenerate(actor, facts),
-    submit: canSubmit(actor, facts, totalGaps, changesRequested && changesUnanswered(lastComment?.created_at, sections.map((s) => String(s.updated_at)))),
-    approve: canApprove(actor, facts),
+    submit: canSubmit(actor, facts, totalGaps, changesRequested && changesUnanswered(lastComment?.created_at, sections.map((s) => String(s.updated_at))), openFlags),
+    approve: canApprove(actor, facts, openFlags),
     requestChanges: canRequestChanges(actor, facts),
     send: canSend(actor, facts),
   };
@@ -447,6 +463,33 @@ async function Editor({ params }: { params: Params }) {
               ))}
             </ol>
           </RailBlock>
+
+          {views.length > 0 && status !== "sent" && status !== "sending" && (
+            <RailBlock title={openFlags > 0 && !factFailed ? `Fact check · ${openFlags} to resolve` : "Fact check"}>
+              <FactCheckPanel
+                proposalId={id}
+                failed={factFailed}
+                canDismiss={canDismissFlag(actor, facts)}
+                flags={sectionFlags.flatMap((sf) =>
+                  sf.flags.map((f) => ({
+                    sectionId: sf.sectionId,
+                    sectionKey: sf.key,
+                    sectionLabel: views.find((v) => v.id === sf.sectionId)?.label ?? SECTION_LABELS[sf.key as SectionKey],
+                    value: f.value,
+                    reason: f.reason,
+                  })),
+                )}
+                checked={(factContext?.dismissed ?? []).map((d) => ({
+                  id: d.id,
+                  value: d.flagged_value,
+                  sectionLabel: views.find((v) => v.id === d.section_id)?.label ?? "a section",
+                  by: nameOf(d.dismissed_by) ?? "Former user",
+                  reason: d.dismiss_reason,
+                  when: relativeTime(d.dismissed_at, now, timeZone),
+                }))}
+              />
+            </RailBlock>
+          )}
 
           {comments.length > 0 && (
             <RailBlock title="Comments">
