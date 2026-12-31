@@ -217,3 +217,20 @@ export function milestones(i: MilestoneInput): Milestone[] {
 
 /** How long a section revision lock counts as "Claude is revising" (matches LOCK_STALE_MS in the service). */
 export const LOCK_WINDOW_MS = 3 * 60 * 1000;
+
+const looseKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * Claude's notes from the draft, minus the ones about a [Needs input] gap that has since been answered
+ * (side-panel finding, 31 Dec). A note is dropped only when it names a gap that was in an earlier
+ * version and is in no current section; warnings that never had a marker always stay.
+ */
+export function openNotes(notes: string[], pastTexts: string[], currentTexts: string[], markersOf: (t: string) => { what: string }[]): string[] {
+  const keys = (texts: string[]) => new Set(texts.flatMap((t) => markersOf(t).map((m) => looseKey(m.what))));
+  const past = keys(pastTexts);
+  const current = keys(currentTexts);
+  return notes.filter((n) => {
+    const k = looseKey(n.replace(/^\s*\[?needs input:?\s*/i, "").replace(/\]\s*$/, ""));
+    return !(past.has(k) && !current.has(k));
+  });
+}

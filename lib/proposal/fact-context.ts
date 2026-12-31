@@ -15,7 +15,9 @@ export type DismissedFlag = {
   dismissed_at: string;
 };
 
-export type FactContext = { allowed: AllowedFacts; dismissed: DismissedFlag[] };
+/** What the salesperson attached: shown in the rail so they can see Claude had it (R4, E8). */
+export type MaterialSummary = { kind: "text" | "file"; filename: string | null; chars: number };
+export type FactContext = { allowed: AllowedFacts; dismissed: DismissedFlag[]; materials: MaterialSummary[] };
 
 export function intakeText(intake: Record<string, unknown> | null | undefined): string {
   if (!intake) return "";
@@ -32,7 +34,7 @@ export class FactContextError extends Error {
 /** Throws FactContextError if anything cannot be read: callers fail closed (submit and approve refuse). */
 export async function loadFactContext(db: SupabaseClient, proposalId: string, intake: Record<string, unknown> | null | undefined): Promise<FactContext> {
   const [materials, terms, flags] = await Promise.all([
-    db.from("supporting_materials").select("extracted_text").eq("proposal_id", proposalId).order("created_at"),
+    db.from("supporting_materials").select("kind, filename, extracted_text").eq("proposal_id", proposalId).order("created_at"),
     db.from("standard_terms").select("body").eq("active", true).order("position"),
     db
       .from("fact_check_flags")
@@ -53,7 +55,8 @@ export async function loadFactContext(db: SupabaseClient, proposalId: string, in
     termsText: (terms.data ?? []).map((t) => t.body as string).join("\n"),
     confirmedKeys,
   });
-  return { allowed, dismissed };
+  const attached = ((materials.data ?? []) as { kind?: unknown; filename?: unknown; extracted_text?: unknown }[]).map((m) => ({ kind: m.kind === "file" ? ("file" as const) : ("text" as const), filename: (m.filename as string | null) ?? null, chars: String(m.extracted_text ?? "").length }));
+  return { allowed, dismissed, materials: attached };
 }
 
 export type SectionFlags = { sectionId: string; key: string; flags: FactFlag[] };

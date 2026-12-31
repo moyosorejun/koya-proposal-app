@@ -8,7 +8,7 @@ import { z } from "zod";
 import { authorizeAction } from "@/lib/auth";
 import { makeClaude } from "@/lib/ai/client";
 import { appEnv } from "@/lib/env";
-import { parseIntakeForm, type FieldErrors } from "@/lib/intake";
+import { normaliseLineBreaks, parseIntakeForm, type FieldErrors } from "@/lib/intake";
 import {
   answerGap,
   approveProposal,
@@ -63,9 +63,21 @@ export async function createAndGenerate(_prev: IntakeState, formData: FormData):
   }
 
   // D46: an uploaded document travels as its extracted text and name (never the file itself).
+  // Line breaks are put back to one character first (the browser sends two), so the text matches what was uploaded.
+  const rawName = formData.get("document_name");
+  const rawText = formData.get("document_text");
   const doc = z
     .object({ filename: z.string().trim().min(1).max(120), text: z.string().trim().min(1).max(MAX_TEXT_CHARS) })
-    .safeParse({ filename: formData.get("document_name"), text: formData.get("document_text") });
+    .safeParse({ filename: rawName, text: typeof rawText === "string" ? normaliseLineBreaks(rawText) : rawText });
+  // An attached document that cannot be read is refused, never dropped without a word.
+  if (rawName && !doc.success) {
+    return {
+      error: "The uploaded document could not be attached. Nothing was generated. Remove it and upload it again.",
+      fieldErrors: {},
+      values: { ...parsed.intake, supporting_text: parsed.supportingText },
+      at: Date.now(),
+    };
+  }
   const db = createAdminClient();
   const created = await createProposal(db, auth.user, parsed.intake, parsed.supportingText, doc.success ? doc.data : null);
   if (!created.ok || !created.data) {

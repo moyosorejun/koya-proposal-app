@@ -23,7 +23,23 @@ export type Fact = {
   currency?: string;
   unit?: string;
   date?: { y: number | null; m: number; d: number | null };
+  /** Set when an amount is written so that nobody can be sure what it means. */
+  malformed?: "negative" | "grouping";
 };
+
+/** "12,500", "1,250,000.50", "12.5" and "12500" are fine; "1,2,00" and "12,50" are not. */
+const WELL_GROUPED = /^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/;
+
+/** Why an amount cannot be trusted as written, or null. A minus sign stuck to the amount ("-$500")
+ *  means a negative price, which a proposal never quotes. Not negative: a list bullet ("- £500",
+ *  with a space), a range ("£5,000-£6,000", a digit before the dash) or a separator ("Fee - £500"). */
+function moneyProblem(text: string, start: number, digits: string): "negative" | "grouping" | null {
+  const sign = text[start - 1];
+  const beforeSign = start >= 2 ? text[start - 2] : "";
+  if ((sign === "-" || sign === "−") && (beforeSign === "" || /[\s(:]/.test(beforeSign))) return "negative";
+  if (!WELL_GROUPED.test(digits)) return "grouping";
+  return null;
+}
 
 export type FactFlag = { value: string; key: string; kind: FactKind; reason: string };
 
@@ -88,16 +104,20 @@ export function extractFacts(text: string): Fact[] {
   scan(new RegExp(`\\b${MONTH}\\s+(\\d{4})\\b`, "g"), (m) => dateFact(m[0], +m[2], MONTHS[m[1].toLowerCase()], null));
 
   // Money: a currency sign or word, with k / m / thousand / million.
-  scan(/([£$€])\s?(\d+(?:[.,]\d+)*)\s?(k|m|thousand|million)?\b/gi, (m) => {
-    const currency = CURRENCY_SIGNS[m[1]];
-    const value = toNumber(m[2], m[3]);
-    return { kind: "money", raw: m[0].trim(), key: `money:${currency}:${value}`, value, currency };
-  });
-  scan(/\b(\d+(?:[.,]\d+)*)\s?(k|m|thousand|million)?\s?(GBP|USD|EUR|pounds?|dollars?|euros?)\b/gi, (m) => {
-    const currency = CURRENCY_WORDS[m[3].toLowerCase()];
-    const value = toNumber(m[1], m[2]);
-    return { kind: "money", raw: m[0].trim(), key: `money:${currency}:${value}`, value, currency };
-  });
+  // A badly written amount ("-$500", "$1,2,00") is its own kind of fact: it is always flagged, even
+  // when the number it seems to mean is in the intake, because nobody can be sure what it says.
+  const money = (m: RegExpExecArray, digits: string, suffix: string | undefined, currency: string): Fact => {
+    const raw = m[0].trim();
+    const value = toNumber(digits, suffix);
+    const problem = moneyProblem(text, m.index ?? 0, digits);
+    if (problem) {
+      const shown = problem === "negative" ? `-${raw}` : raw;
+      return { kind: "money", raw: shown, key: `malformed:${shown}`, value, currency, malformed: problem };
+    }
+    return { kind: "money", raw, key: `money:${currency}:${value}`, value, currency };
+  };
+  scan(/([£$€])\s?(\d+(?:[.,]\d+)*)\s?(k|m|thousand|million)?\b/gi, (m) => money(m, m[2], m[3], CURRENCY_SIGNS[m[1]]));
+  scan(/\b(\d+(?:[.,]\d+)*)\s?(k|m|thousand|million)?\s?(GBP|USD|EUR|pounds?|dollars?|euros?)\b/gi, (m) => money(m, m[1], m[2], CURRENCY_WORDS[m[3].toLowerCase()]));
 
   // Percentages.
   scan(/\b(\d+(?:\.\d+)?)\s?(%|per\s?cent\b|percent\b)/gi, (m) => {
@@ -191,6 +211,11 @@ const REASONS: Record<FactKind, string> = {
   number: "This number is not in the intake or the supporting notes.",
 };
 
+const MALFORMED_REASONS: Record<NonNullable<Fact["malformed"]>, string> = {
+  negative: "This price is written as a negative amount. Check what it should say.",
+  grouping: "This amount is written with commas in the wrong places, so it is unclear. Check what it should say.",
+};
+
 export function isAllowed(f: Fact, allowed: AllowedFacts): boolean {
   if (allowed.confirmed.has(f.key)) return true;
   const pool = f.kind === "money" || f.kind === "percent" ? allowed.price : allowed.other;
@@ -202,7 +227,15 @@ export function checkText(content: string, allowed: AllowedFacts): FactFlag[] {
   const seen = new Set<string>();
   const out: FactFlag[] = [];
   for (const f of extractFacts(content)) {
-    if (seen.has(f.key) || isAllowed(f, allowed)) continue;
+    if (seen.has(f.key)) continue;
+    if (f.malformed) {
+      // Only a person confirming this exact text clears it; a matching number elsewhere does not.
+      if (allowed.confirmed.has(f.key)) continue;
+      seen.add(f.key);
+      out.push({ value: f.raw, key: f.key, kind: f.kind, reason: MALFORMED_REASONS[f.malformed] });
+      continue;
+    }
+    if (isAllowed(f, allowed)) continue;
     seen.add(f.key);
     out.push({ value: f.raw, key: f.key, kind: f.kind, reason: REASONS[f.kind] });
   }
@@ -217,5 +250,6 @@ export function keyOf(value: string): string | null {
 /** Keys of facts in `next` that were not in `previous`: what a person just typed. */
 export function newFactKeys(previous: string, next: string): Set<string> {
   const before = new Set(extractFacts(previous).map((f) => f.key));
-  return new Set(extractFacts(next).map((f) => f.key).filter((k) => !before.has(k)));
+  // A badly written amount is never confirmed just by typing it: it is most likely a typo.
+  return new Set(extractFacts(next).filter((f) => !f.malformed).map((f) => f.key).filter((k) => !before.has(k)));
 }

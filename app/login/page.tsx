@@ -52,7 +52,11 @@ export default function LoginPage() {
             <Wordmark />
           </div>
           <h2 className="font-serif text-[30px] leading-tight font-medium text-ink">Sign in</h2>
-          <p className="mt-1 mb-7 text-faint">Use your Koya Talent account.</p>
+          <p className="mt-1 text-faint">Use your Koya Talent account.</p>
+          {/* Says what the tool is and its one promise, on every screen width (the left panel is hidden on phones). */}
+          <p className="mt-3 mb-7 text-[13.5px] text-soft">
+            The Koya sales team&rsquo;s proposal tool. Claude drafts, and nothing reaches a client until an approver signs it off.
+          </p>
           <Suspense fallback={<LoginFormSkeleton />}>
             <LoginForm />
           </Suspense>

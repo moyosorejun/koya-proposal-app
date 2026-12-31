@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LIMITS, parseIntakeForm } from "./intake";
+import { LIMITS, normaliseLineBreaks, parseIntakeForm } from "./intake";
 
 const NOW = new Date("2026-12-29T12:00:00Z");
 
@@ -88,5 +88,17 @@ describe("parseIntakeForm", () => {
     const r = parseIntakeForm({ ...complete, client_email: "bad" }, NOW);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.values.company_name).toBe("Brightpath Logistics");
+  });
+});
+
+describe("line breaks sent by the browser (side-panel finding, 31 Dec)", () => {
+  it("turns the two-character breaks a form sends back into one", () => {
+    expect(normaliseLineBreaks("a\r\nb\rc\nd")).toBe("a\nb\nc\nd");
+  });
+
+  it("a notes box that fits on screen is not refused because the browser doubled its line breaks", () => {
+    const lines = Array.from({ length: 200 }, () => "x".repeat(LIMITS.supporting_text / 200 - 1)).join("\r\n");
+    const r = parseIntakeForm({ supporting_text: lines } as Record<string, unknown>);
+    expect(r.ok ? null : r.errors.supporting_text).toBeFalsy();
   });
 });

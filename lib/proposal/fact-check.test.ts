@@ -92,3 +92,30 @@ describe("helpers", () => {
     expect([...newFactKeys("£9,000", "£9,000 total")]).toEqual([]);
   });
 });
+
+describe("badly written amounts (idea from a peer app review, 31 Dec)", () => {
+  const allowed = buildAllowed({ intakeText: "Budget $12,000. Deposit $500. Fee $1,200.", supportingText: "", termsText: "" });
+
+  it("flags a negative price even when the number is in the intake", () => {
+    const flags = checkText("A discount of -$500 applies.", allowed);
+    expect(flags).toEqual([expect.objectContaining({ value: "-$500", reason: expect.stringContaining("negative") })]);
+  });
+
+  it("flags commas in the wrong places even when the number it seems to mean is allowed", () => {
+    const flags = checkText("The fee is $1,2,00.", allowed);
+    expect(flags).toEqual([expect.objectContaining({ value: "$1,2,00", reason: expect.stringContaining("commas") })]);
+  });
+
+  it("does not flag list bullets, ranges or separators", () => {
+    expect(checkText("- $500 deposit\n- $12,000 total", allowed)).toEqual([]);
+    expect(checkText("Between $500-$1,200 per role.", allowed)).toEqual([]);
+    expect(checkText("Deposit - $500.", allowed)).toEqual([]);
+    expect(checkText("Fee: $1,200.50 or 12,000 USD.", buildAllowed({ intakeText: "$1,200.50 and 12,000 USD", supportingText: "", termsText: "" }))).toEqual([]);
+  });
+
+  it("only a person confirming that exact text clears it, and typing it does not count", () => {
+    const confirmed = buildAllowed({ intakeText: "", supportingText: "", termsText: "", confirmedKeys: [keyOf("-$500")!] });
+    expect(checkText("A discount of -$500 applies.", confirmed)).toEqual([]);
+    expect([...newFactKeys("Fee: $1,200.", "Fee: $1,2,00.")]).toEqual([]);
+  });
+});

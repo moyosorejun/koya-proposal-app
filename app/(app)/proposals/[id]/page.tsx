@@ -17,7 +17,7 @@ import { cn } from "@/lib/cn";
 import { clientEmailSubject } from "@/lib/email/client-email";
 import { pdfFilename } from "@/lib/pdf/proposal-pdf";
 import { relativeTime, ROLE_WORD } from "@/lib/proposal/dashboard";
-import { changedUnitDetails, changesSince, milestones, nextStepNote, roleVerb, showChangesSince } from "@/lib/proposal/editor-view";
+import { changedUnitDetails, changesSince, milestones, nextStepNote, openNotes, roleVerb, showChangesSince } from "@/lib/proposal/editor-view";
 import { contentFingerprint } from "@/lib/proposal/fingerprint";
 import { formatCallDate } from "@/lib/proposal/placeholders";
 import { countFlags, flagsFor, loadFactContext, type FactContext } from "@/lib/proposal/fact-context";
@@ -141,6 +141,7 @@ async function Editor({ params }: { params: Params }) {
     factContext = null;
   }
   const factFailed = sections.length > 0 && factContext === null;
+  const attached = factContext?.materials ?? [];
   const sectionFlags = factContext ? flagsFor(sections, factContext.allowed) : [];
   // If the check could not run, count one flag so submit and approve stay blocked (fail closed).
   const openFlags = factFailed ? 1 : countFlags(sectionFlags);
@@ -239,7 +240,13 @@ async function Editor({ params }: { params: Params }) {
     .filter((n): n is string => typeof n === "string" && n.trim() !== "")
     .slice(0, 20);
   const rawNotes = Array.isArray(genDetail.notes) ? genDetail.notes : Array.isArray(genDetail.gaps) ? genDetail.gaps : [];
-  const notes = rawNotes.filter((n): n is string => typeof n === "string").slice(0, 20);
+  // Notes about a gap that has since been answered are dropped, so the list only shows what is still open.
+  const notes = openNotes(
+    rawNotes.filter((n): n is string => typeof n === "string").slice(0, 20),
+    versions.map((v) => v.content),
+    sections.map((s) => s.content as string),
+    gapMarkers,
+  );
   const showNotes = notes.length > 0 && status !== "sent" && status !== "sending";
 
   const approved = (status === "approved" || status === "sent" || status === "sending" || status === "send_failed") && p.approved_at;
@@ -365,6 +372,13 @@ async function Editor({ params }: { params: Params }) {
                 </div>
               </dl>
             </header>
+
+            {/* Side-panel finding: when Edit and Revise are hidden, say why instead of leaving it to guesswork. */}
+            {views.length > 0 && status !== "sent" && (editBlocked !== null || reviseBlocked !== null) && (
+              <p role="note" className="mx-6 mt-4 rounded-control border border-line bg-page px-3 py-2 text-[13px] text-soft sm:mx-16">
+                {editBlocked !== null ? `Editing and Revise with Claude are off: ${editBlocked}` : `Revise with Claude is off: ${reviseBlocked}`}
+              </p>
+            )}
 
             {views.length > 0 ? (
               <>
@@ -561,14 +575,31 @@ async function Editor({ params }: { params: Params }) {
             </RailBlock>
           )}
 
-          {usedMaterial.length > 0 && status !== "sent" && status !== "sending" && (
+          {(usedMaterial.length > 0 || attached.length > 0) && status !== "sent" && status !== "sending" && (
             <RailBlock title="Used from your supporting notes">
-              <p className="mb-2 text-[12.5px] text-faint">What Claude says it took from the material you pasted. Check each point is right.</p>
-              <ul className="flex list-disc flex-col gap-1.5 pl-4 text-soft">
-                {usedMaterial.map((n, i) => (
-                  <li key={i}>{n}</li>
-                ))}
-              </ul>
+              {attached.length > 0 && (
+                <p className="mb-2 text-[12.5px] text-faint">
+                  Claude had:{" "}
+                  {attached
+                    .map((m) => (m.kind === "file" ? `${m.filename ?? "an uploaded document"} (${m.chars.toLocaleString("en-GB")} characters)` : `your pasted notes (${m.chars.toLocaleString("en-GB")} characters)`))
+                    .join(", ")}
+                  .
+                </p>
+              )}
+              {usedMaterial.length > 0 ? (
+                <>
+                  <p className="mb-2 text-[12.5px] text-faint">What Claude says it took from them. Check each point is right.</p>
+                  <ul className="flex list-disc flex-col gap-1.5 pl-4 text-soft">
+                    {usedMaterial.map((n, i) => (
+                      <li key={i}>{n}</li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="text-soft">
+                  Claude did not report taking anything directly from them. Facts already in the intake (including fields you filled from a document) count as intake, so this is expected after Fill from document.
+                </p>
+              )}
             </RailBlock>
           )}
 

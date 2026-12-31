@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PROPOSAL_STATUSES } from "@/lib/status";
-import { changedUnitDetails, changedUnits, changesSince, markdownUnits, milestones, nextStepNote, roleVerb, showChangesSince } from "./editor-view";
+import { gapMarkers } from "./sections";
+import { changedUnitDetails, changedUnits, changesSince, markdownUnits, milestones, nextStepNote, openNotes, roleVerb, showChangesSince } from "./editor-view";
 
 describe("changedUnits (what to highlight after a change request)", () => {
   const before = "Our fee is **18%** of base salary.\n\n- Week 1: kick-off\n- Week 2: sourcing\n\nAll fees exclude VAT.";
@@ -152,5 +153,17 @@ describe("changedUnitDetails (word-level highlight, 31 Dec side-panel finding)",
 
   it("returns nothing when the text is unchanged", () => {
     expect(changedUnitDetails("Same.\n\n- a\n- b", "Same.\n\n- a\n- b")).toEqual([]);
+  });
+});
+
+describe("openNotes (answered gaps leave the notes from Claude)", () => {
+  const v1 = "Fee: [Needs input: placement fee percentage]. Start: [Needs input: start date].";
+  it("drops a note whose gap was answered, keeps open gaps and plain warnings", () => {
+    const now = "Fee: 18%. Start: [Needs input: start date].";
+    const notes = ["Placement fee percentage", "Start date", "The notes mention a competitor; check before sending."];
+    expect(openNotes(notes, [v1], [now], gapMarkers)).toEqual(["Start date", "The notes mention a competitor; check before sending."]);
+  });
+  it("matches notes written as markers too", () => {
+    expect(openNotes(["[Needs input: placement fee percentage]"], [v1], ["Fee: 18%."], gapMarkers)).toEqual([]);
   });
 });

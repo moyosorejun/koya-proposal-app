@@ -140,11 +140,17 @@ export type IntakeResult =
   | { ok: true; intake: Intake; supportingText: string }
   | { ok: false; errors: FieldErrors; values: Record<string, string> };
 
+/** Browsers send every line break in a form as two characters (\r\n). The character counter in the
+ *  browser counts one, so without this a box that fits on screen could be refused as too long. */
+export function normaliseLineBreaks(text: string): string {
+  return text.replace(/\r\n?/g, "\n");
+}
+
 /** Reads and checks the form. Returns field-level messages (E2, E5, E6, E7) and the values to refill the form. */
 export function parseIntakeForm(form: FormData | Record<string, unknown>, now: Date = new Date()): IntakeResult {
   const get = (k: string) => {
     const v = form instanceof FormData ? form.get(k) : form[k];
-    return typeof v === "string" ? v : "";
+    return typeof v === "string" ? normaliseLineBreaks(v) : "";
   };
   const values: Record<string, string> = {};
   for (const f of INTAKE_FIELDS) values[f] = get(f);

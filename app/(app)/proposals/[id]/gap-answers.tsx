@@ -12,7 +12,8 @@ export function GapAnswers({ proposalId, gaps }: { proposalId: string; gaps: Gap
   return (
     <ul className="mt-2.5 flex flex-col gap-2.5">
       {gaps.map((g) => (
-        <GapRow key={`${g.sectionId}-${g.index}`} proposalId={proposalId} gap={g} />
+        // Keyed by the exact marker and version, so a row never inherits another gap's error after the text moves.
+        <GapRow key={`${g.sectionId}-${g.version}-${g.index}-${g.raw}`} proposalId={proposalId} gap={g} />
       ))}
     </ul>
   );
@@ -21,7 +22,10 @@ export function GapAnswers({ proposalId, gaps }: { proposalId: string; gaps: Gap
 function GapRow({ proposalId, gap }: { proposalId: string; gap: GapView }) {
   const [answer, setAnswer] = useState("");
   const [state, action, pending] = useActionState(answerGapAction, idle);
-  useActionToast(state);
+  // Refusals show under the box only (not also as a toast that stays after the gap is answered).
+  useActionToast(state.ok === false ? idle : state);
+  // The refusal disappears as soon as the answer is changed.
+  const [editedAfter, setEditedAfter] = useState<number | undefined>(undefined);
   const id = `gap-${gap.sectionId}-${gap.index}`;
   return (
     <li className="rounded-control border border-sun/60 bg-sun/10 px-3 py-2">
@@ -42,7 +46,10 @@ function GapRow({ proposalId, gap }: { proposalId: string; gap: GapView }) {
             id={id}
             name="answer"
             value={answer}
-            onChange={(e) => setAnswer(e.target.value)}
+            onChange={(e) => {
+              setAnswer(e.target.value);
+              setEditedAfter(state.at);
+            }}
             readOnly={pending}
             maxLength={2000}
             autoComplete="off"
@@ -56,7 +63,7 @@ function GapRow({ proposalId, gap }: { proposalId: string; gap: GapView }) {
         <span id={`${id}-hint`} className="sr-only">
           Type the answer first. It replaces the marker in the text.
         </span>
-        {state.ok === false && !pending && (
+        {state.ok === false && !pending && editedAfter !== state.at && (
           <p role="alert" className="text-[12.5px] font-medium text-bad-ink">
             {state.message}
           </p>
