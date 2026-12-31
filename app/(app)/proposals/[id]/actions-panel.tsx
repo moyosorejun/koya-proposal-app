@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState, useCallback, useState } from "react";
+import { useActionState, useCallback, useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { CheckIcon, ExternalIcon, MessageIcon, RotateIcon, SendIcon, ZapIcon } from "@/components/ui/icons";
 import { useElapsedSeconds } from "@/components/ui/use-elapsed";
+import { addReason, commentHasSubstance, hasReason, QUICK_REASONS } from "@/lib/proposal/comment-reasons";
 import type { ProposalStatus } from "@/lib/status";
 import { approveAction, generateAction, requestChangesAction, sendAction, submitAction } from "../actions";
 import { idle, useActionToast } from "./use-action-toast";
@@ -80,11 +81,11 @@ function SimpleAction({
   );
 }
 
-const QUICK_REASONS = ["Pricing needs a change", "Timeline needs a change", "Scope is unclear", "Tone or wording"];
 
 function RequestChanges({ proposalId, reason, reasonId }: { proposalId: string; reason: string | null; reasonId: string }) {
   const [open, setOpen] = useState(false);
   const [comment, setComment] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
   const [state, action, pending] = useActionState(requestChangesAction, idle);
   const close = useCallback(() => {
     setOpen(false);
@@ -102,7 +103,7 @@ function RequestChanges({ proposalId, reason, reasonId }: { proposalId: string; 
         title="Request changes"
         description="The proposal goes back to the salesperson with your comment. Say what to change and why."
       >
-        <form action={action} className="flex flex-col gap-4">
+        <form ref={formRef} action={action} className="flex flex-col gap-4">
           <Hidden id={proposalId} />
           <div className="flex flex-wrap gap-2" role="group" aria-label="Start from a common reason">
             {QUICK_REASONS.map((r) => (
@@ -110,8 +111,19 @@ function RequestChanges({ proposalId, reason, reasonId }: { proposalId: string; 
                 key={r}
                 type="button"
                 disabled={pending}
-                onClick={() => setComment((c) => (c.trim() ? `${c.trim()}\n${r}: ` : `${r}: `))}
-                className="rounded-full border border-line-strong px-3 py-1 text-[13px] font-medium text-soft hover:border-field hover:text-ink"
+                aria-pressed={hasReason(comment, r)}
+                onClick={() => {
+                  const next = addReason(comment, r);
+                  setComment(next);
+                  // Back to the comment box with the cursor at the end, ready to say what to change.
+                  requestAnimationFrame(() => {
+                    const box = formRef.current?.querySelector<HTMLTextAreaElement>("textarea[name=comment]");
+                    if (!box) return;
+                    box.focus();
+                    box.setSelectionRange(next.length, next.length);
+                  });
+                }}
+                className="rounded-full border border-line-strong px-3 py-1 text-[13px] font-medium text-soft hover:border-field hover:text-ink aria-pressed:border-primary aria-pressed:bg-tint aria-pressed:text-primary"
               >
                 {r}
               </button>
@@ -126,6 +138,8 @@ function RequestChanges({ proposalId, reason, reasonId }: { proposalId: string; 
             required
             readOnly={pending}
             value={comment}
+            // The dialog opens with the cursor here, not on the first quick reason, so typing straight away is never lost.
+            data-autofocus
             onChange={(e) => setComment(e.target.value)}
             placeholder="Our standard fee for operations roles is 15%, not 18%. Make clear the replacement applies once per role."
           />
@@ -138,7 +152,7 @@ function RequestChanges({ proposalId, reason, reasonId }: { proposalId: string; 
             <Button variant="secondary" onClick={() => setOpen(false)} disabled={pending}>
               Cancel
             </Button>
-            <Button type="submit" pending={pending} pendingLabel="Sending back..." disabled={!comment.trim()}>
+            <Button type="submit" pending={pending} pendingLabel="Sending back..." disabledReason={commentHasSubstance(comment) ? null : "Say what needs to change. A quick reason on its own is not enough."}>
               Send back with comment
             </Button>
           </div>

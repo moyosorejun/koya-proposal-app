@@ -26,7 +26,12 @@ export function Dialog({ open, onClose, title, description, children, actions, c
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      dialog.showModal();
+      // showModal() focuses the first button it finds. A field marked data-autofocus (for example a
+      // comment box) takes the cursor instead, so typing straight away goes where it should.
+      dialog.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    }
     if (!open && dialog.open) dialog.close();
   }, [open]);
 

@@ -19,6 +19,7 @@ import { sendMail } from "@/lib/email/send";
 import { pdfFilename, renderProposalPdf } from "@/lib/pdf/proposal-pdf";
 import { contentFingerprint } from "./fingerprint";
 import { fillPlaceholders, formatCallDate, type NameFacts } from "./placeholders";
+import { commentHasSubstance } from "./comment-reasons";
 import { canApprove, canEdit, canGenerate, canRequestChanges, canSend, canSubmit, type Actor, type ProposalFacts } from "./rules";
 import { findNeedsInput, isSectionKey, SECTION_KEYS, sectionPosition, type SectionKey } from "./sections";
 
@@ -428,7 +429,8 @@ export async function approveProposal(db: Db, user: CurrentUser, proposalId: str
 export async function requestChanges(db: Db, user: CurrentUser, proposalId: string, rawComment: string): Promise<Result> {
   const log = new Log(proposalId, user.id);
   const comment = rawComment.trim();
-  if (!comment) return { ok: false, message: "Write what needs to change, so the salesperson knows what to fix.", code: "comment_required" };
+  // A quick reason on its own ("Pricing needs a change:") does not say what to fix (same rule as the dialog).
+  if (!commentHasSubstance(comment)) return { ok: false, message: "Write what needs to change, so the salesperson knows what to fix.", code: "comment_required" };
   if (comment.length > MAX_COMMENT_CHARS) return { ok: false, message: `Keep the comment under ${MAX_COMMENT_CHARS} characters.` };
   const p = await loadProposal(db, proposalId);
   if (!p) return { ok: false, message: "This proposal does not exist." };
