@@ -9,6 +9,7 @@ import { PencilIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import type { UnitChange } from "@/lib/proposal/editor-view";
 import { editSectionAction } from "../actions";
+import { HistoryButton, type VersionView } from "./history-button";
 import { ReviseButton } from "./revise-button";
 import { idle, useActionToast } from "./use-action-toast";
 
@@ -32,6 +33,8 @@ export type SectionView = {
   changedUnits: UnitChange[];
   /** Claude is revising this section right now (another tab or person). */
   locked: boolean;
+  /** Every saved version, newest first (A7). */
+  history: VersionView[];
 };
 
 const SOURCE_LABEL: Record<string, string> = { ai_generate: "Claude", ai_regenerate: "Claude", human_edit: "Edited", restore: "Restored" };
@@ -85,12 +88,24 @@ export function SectionCard({
 
   return (
     <section id={section.key} aria-labelledby={headingId} className="doc-section relative scroll-mt-24 border-t border-line px-6 py-8 first:border-t-0 sm:px-16">
-      {canEdit && !editing && !section.locked && (
+      {!editing && !section.locked && (
         <div className="doc-tools absolute top-6 right-4 flex gap-1 sm:right-6">
-          {canRevise && <ReviseButton proposalId={proposalId} sectionId={section.id} label={section.label} suggestion={reviseSuggestion} />}
-          <Button variant="ghost" size="sm" onClick={startEditing} aria-label={`Edit ${section.label}`}>
-            <PencilIcon /> Edit
-          </Button>
+          {section.history.length > 0 && (
+            <HistoryButton
+              proposalId={proposalId}
+              sectionId={section.id}
+              label={section.label}
+              currentVersion={section.version}
+              versions={section.history}
+              canRestore={canEdit}
+            />
+          )}
+          {canEdit && canRevise && <ReviseButton proposalId={proposalId} sectionId={section.id} label={section.label} suggestion={reviseSuggestion} />}
+          {canEdit && (
+            <Button variant="ghost" size="sm" onClick={startEditing} aria-label={`Edit ${section.label}`}>
+              <PencilIcon /> Edit
+            </Button>
+          )}
         </div>
       )}
 
@@ -101,7 +116,7 @@ export function SectionCard({
         </>
       )}
 
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pr-40 text-[12px] font-semibold text-faint">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pr-56 text-[12px] font-semibold text-faint">
         {section.number !== null && !section.groupTitle && <span>{section.number}</span>}
         {section.changed && (
           <>

@@ -149,3 +149,20 @@ describe("[Needs input] markers in any capitalisation (audit L8)", () => {
     expect(p.type === "paragraph" && p.inlines.some((i) => i.type === "gap" && i.text === "[needs input: rate]")).toBe(true);
   });
 });
+
+describe("gap answers (D43)", () => {
+  it("lists each marker with what it asks for", async () => {
+    const { gapMarkers } = await import("./sections");
+    expect(gapMarkers("Fee: [Needs input: price]. Start: [needs input:  date ]")).toEqual([
+      { raw: "[Needs input: price]", what: "price", index: 5 },
+      { raw: "[needs input:  date ]", what: "date", index: 34 },
+    ]);
+  });
+
+  it("replaces only the marker at that place, and refuses a stale one", async () => {
+    const { answerMarker } = await import("./sections");
+    const text = "A [Needs input: x] and B [Needs input: x].";
+    expect(answerMarker(text, { raw: "[Needs input: x]", index: 25 }, "£9,000")).toBe("A [Needs input: x] and B £9,000.");
+    expect(answerMarker(text, { raw: "[Needs input: x]", index: 3 }, "£9,000")).toBeNull();
+  });
+});

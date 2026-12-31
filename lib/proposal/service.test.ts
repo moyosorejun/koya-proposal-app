@@ -11,7 +11,7 @@ import { sendMail } from "@/lib/email/send";
 import { loadClientView } from "./client-view";
 import { contentFingerprint } from "./fingerprint";
 import { SECTION_KEYS } from "./sections";
-import { approveProposal, dismissFactFlag, editSection, regenerateSection, sendToClient, submitForApproval, type Db } from "./service";
+import { answerGap, approveProposal, dismissFactFlag, editSection, regenerateSection, restoreVersion, sendToClient, submitForApproval, type Db } from "./service";
 
 type Call = { table: string; op: "select" | "update" | "insert" | "delete"; values?: Record<string, unknown>; filters: Array<[string, string, unknown]> };
 type Reply = { data?: unknown; error?: { message: string } | null; count?: number };
@@ -433,5 +433,59 @@ describe("revise one section with Claude (R5, E17, E18, E43)", () => {
     expect((await regenerateSection(db, approver, "p1", "sec-4", "Make it warmer", make)).ok).toBe(true);
     const order = calls.filter((c) => c.op === "update" && (c.table === "proposals" || (c.values && "content" in c.values))).map((c) => c.table);
     expect(order).toEqual(["proposals", "proposal_sections"]);
+  });
+});
+
+describe("restore and gap answers (A7, E19, D43, E3)", () => {
+  const withGap = sections.map((s) => (s.key === "pricing" ? { ...s, content: "Our fee is [Needs input: price]." } : s));
+  const world = (over: (c: Call) => Reply | undefined = () => undefined, status = "in_review") =>
+    fakeDb((c) => {
+      const o = over(c);
+      if (o) return o;
+      if (c.table === "proposals" && c.op === "select") return { data: proposal({ status, approved_fingerprint: status === "approved" ? FP : null }) };
+      if (c.op === "update") return { data: [{ id: "x" }] };
+      if (c.op === "insert") return { data: { id: "x" } };
+      if (c.table === "proposal_sections") return { data: withGap };
+      if (c.table === "section_versions") return { data: { content: "The original pricing text." } };
+      if (c.table === "supporting_materials" || c.table === "standard_terms" || c.table === "fact_check_flags") return { data: [] };
+      return {};
+    });
+  const sectionWrite = (calls: Call[]) => calls.find((c) => c.table === "proposal_sections" && c.op === "update")!;
+
+  it("restores an old version as a new version, never deleting history (E19)", async () => {
+    const { db, calls } = world();
+    const r = await restoreVersion(db, owner, "p1", "sec-5", 1, 1);
+    expect(r.ok).toBe(true);
+    expect(sectionWrite(calls).values).toMatchObject({ content: "The original pricing text.", current_version: 2 });
+    expect(calls.find((c) => c.table === "section_versions" && c.op === "insert")!.values).toMatchObject({ source: "restore", version: 2 });
+    expect(calls.some((c) => c.op === "delete")).toBe(false);
+  });
+
+  it("refuses to restore when the section moved on since the history was opened", async () => {
+    const { db, calls } = world();
+    expect((await restoreVersion(db, owner, "p1", "sec-5", 1, 4)).ok).toBe(false);
+    expect(calls.some((c) => c.op === "update")).toBe(false);
+  });
+
+  it("refuses to restore once sent", async () => {
+    const { db, calls } = world(undefined, "sent");
+    expect((await restoreVersion(db, owner, "p1", "sec-5", 1, 1)).ok).toBe(false);
+    expect(calls.some((c) => c.op === "update")).toBe(false);
+  });
+
+  it("fills a gap in place, and the typed price counts as checked by that person", async () => {
+    const { db, calls } = world();
+    const r = await answerGap(db, owner, "p1", "sec-5", 1, { raw: "[Needs input: price]", index: 11 }, "£9,000 fixed");
+    expect(r.ok).toBe(true);
+    expect(sectionWrite(calls).values).toMatchObject({ content: "Our fee is £9,000 fixed." });
+    const typed = calls.find((c) => c.table === "fact_check_flags" && c.op === "insert")!;
+    expect((typed.values as unknown as Record<string, unknown>[])[0]).toMatchObject({ flagged_value: "£9,000", dismiss_reason: "Typed by hand by Jordan Ellis." });
+  });
+
+  it("refuses a stale gap and an answer that is itself a gap", async () => {
+    const { db, calls } = world();
+    expect((await answerGap(db, owner, "p1", "sec-5", 1, { raw: "[Needs input: price]", index: 3 }, "£9,000")).ok).toBe(false);
+    expect((await answerGap(db, owner, "p1", "sec-5", 1, { raw: "[Needs input: price]", index: 11 }, "[Needs input: later]")).ok).toBe(false);
+    expect(calls.some((c) => c.op === "update")).toBe(false);
   });
 });

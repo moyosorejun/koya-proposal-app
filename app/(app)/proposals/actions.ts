@@ -10,6 +10,7 @@ import { makeClaude } from "@/lib/ai/client";
 import { appEnv } from "@/lib/env";
 import { parseIntakeForm, type FieldErrors } from "@/lib/intake";
 import {
+  answerGap,
   approveProposal,
   createProposal,
   dismissFactFlag,
@@ -17,6 +18,7 @@ import {
   generateDraft,
   regenerateSection,
   requestChanges,
+  restoreVersion,
   sendToClient,
   submitForApproval,
   type Result,
@@ -90,6 +92,44 @@ export async function editSectionAction(_prev: ActionState, formData: FormData):
   if (!input.success) return { ok: false, message: "The edit could not be read. Reload the page and try again.", at: Date.now() };
   const { proposalId, sectionId, version, content } = input.data;
   return done(await editSection(createAdminClient(), s.user, proposalId, sectionId, content, version), proposalId);
+}
+
+// ------------------------------------------------------------------ gaps (D43) and history (A7)
+
+export async function answerGapAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await signedIn();
+  if (s.error) return s.error;
+  const input = z
+    .object({
+      proposalId: uuid,
+      sectionId: uuid,
+      version: z.coerce.number().int().min(0),
+      marker: z.string().min(1).max(600),
+      index: z.coerce.number().int().min(0),
+      answer: z.string().max(5000),
+    })
+    .safeParse({
+      proposalId: formData.get("proposalId"),
+      sectionId: formData.get("sectionId"),
+      version: formData.get("version"),
+      marker: formData.get("marker"),
+      index: formData.get("index"),
+      answer: formData.get("answer") ?? "",
+    });
+  if (!input.success) return { ok: false, message: "The answer could not be read. Reload the page and try again.", at: Date.now() };
+  const { proposalId, sectionId, version, marker, index, answer } = input.data;
+  return done(await answerGap(createAdminClient(), s.user, proposalId, sectionId, version, { raw: marker, index }, answer), proposalId);
+}
+
+export async function restoreVersionAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await signedIn();
+  if (s.error) return s.error;
+  const input = z
+    .object({ proposalId: uuid, sectionId: uuid, restore: z.coerce.number().int().min(1), version: z.coerce.number().int().min(0) })
+    .safeParse({ proposalId: formData.get("proposalId"), sectionId: formData.get("sectionId"), restore: formData.get("restore"), version: formData.get("version") });
+  if (!input.success) return { ok: false, message: "The request could not be read. Reload the page and try again.", at: Date.now() };
+  const { proposalId, sectionId, restore, version } = input.data;
+  return done(await restoreVersion(createAdminClient(), s.user, proposalId, sectionId, restore, version), proposalId);
 }
 
 // ------------------------------------------------------------------ revise one section (R5)

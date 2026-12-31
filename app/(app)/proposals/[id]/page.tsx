@@ -23,13 +23,14 @@ import { formatCallDate } from "@/lib/proposal/placeholders";
 import { countFlags, flagsFor, loadFactContext, type FactContext } from "@/lib/proposal/fact-context";
 import { LOCK_WINDOW_MS } from "@/lib/proposal/editor-view";
 import { canApprove, canDismissFlag, canRegenerate, changesUnanswered, canEdit, canGenerate, canRequestChanges, canSend, canSubmit } from "@/lib/proposal/rules";
-import { DOCUMENT_LAYOUT, findNeedsInput, SECTION_KEYS, SECTION_LABELS, type SectionKey } from "@/lib/proposal/sections";
+import { DOCUMENT_LAYOUT, findNeedsInput, gapMarkers, SECTION_KEYS, SECTION_LABELS, type SectionKey } from "@/lib/proposal/sections";
 import { isProposalStatus, type ProposalStatus } from "@/lib/status";
 import { createClient } from "@/lib/supabase/server";
 import { viewerTimeZone } from "@/lib/time-zone-server";
 import { ActionsPanel } from "./actions-panel";
 import { ContentsMenu, type ContentsItem } from "./contents-menu";
 import { FactCheckPanel } from "./fact-check-panel";
+import { GapAnswers } from "./gap-answers";
 import { AutoRefresh, SinceSeconds } from "./live-status";
 import { SectionCard, type SectionView } from "./section-card";
 
@@ -124,8 +125,8 @@ async function Editor({ params }: { params: Params }) {
   const sections = (sectionsRes.data ?? []).filter((s) => (SECTION_KEYS as readonly string[]).includes(s.key));
   const sectionIds = sections.map((s) => s.id);
   const versionsRes = sectionIds.length
-    ? await db.from("section_versions").select("section_id, version, source, created_at, content").in("section_id", sectionIds).order("version", { ascending: false })
-    : { data: [] as { section_id: string; version: number; source: string; created_at: string; content: string }[] };
+    ? await db.from("section_versions").select("section_id, version, source, created_at, content, created_by, instruction").in("section_id", sectionIds).order("version", { ascending: false })
+    : { data: [] as { section_id: string; version: number; source: string; created_at: string; content: string; created_by: string; instruction: string | null }[] };
   const versions = versionsRes.data ?? [];
   // The fact check (A6): worked out from the current text on every load, so it is never stale.
   let factContext: FactContext | null = null;
@@ -200,6 +201,17 @@ async function Editor({ params }: { params: Params }) {
         flagCount: flagsBySection.get(s.id) ?? 0,
         changed: change.changed,
         locked: isLocked(s.locked_at),
+        history: versions
+          .filter((v) => v.section_id === s.id)
+          .slice(0, 40)
+          .map((v) => ({
+            version: v.version,
+            source: v.source,
+            note: v.instruction,
+            by: nameOf(v.created_by) ?? "Former user",
+            when: relativeTime(v.created_at, now, timeZone),
+            content: v.content,
+          })),
         changedUnits: change.changed ? changedUnitDetails(change.previous ?? "", s.content) : [],
       });
       if (grouped && i === 0) contents.push({ key: `group-${block.number}`, label: block.title, number: block.number, sub: false, mark: null });
@@ -395,7 +407,14 @@ async function Editor({ params }: { params: Params }) {
                   : "The client has not opened it yet. Your own visits are not counted."}
               </p>
             )}
-            {totalGaps > 0 && status === "in_review" && (
+            {totalGaps > 0 && editBlocked === null && (status === "in_review" || status === "pending_approval") ? (
+              <GapAnswers
+                proposalId={id}
+                gaps={views.flatMap((v) =>
+                  gapMarkers(v.content).map((g) => ({ sectionId: v.id, sectionKey: v.key, sectionLabel: v.label, version: v.version, raw: g.raw, what: g.what, index: g.index })),
+                )}
+              />
+            ) : totalGaps > 0 && status === "in_review" && (
               <ul className="mt-2.5 flex flex-col">
                 {views
                   .filter((v) => v.gapCount > 0)

@@ -25,7 +25,7 @@ import { commentHasSubstance } from "./comment-reasons";
 import { canApprove, canDismissFlag, canRegenerate, changesUnanswered, canEdit, canGenerate, canRequestChanges, canSend, canSubmit, type Actor, type ProposalFacts } from "./rules";
 import { checkText, keyOf, newFactKeys } from "./fact-check";
 import { countFlags, flagsFor, loadFactContext, type SectionFlags } from "./fact-context";
-import { findNeedsInput, isSectionKey, SECTION_KEYS, sectionPosition, type SectionKey } from "./sections";
+import { answerMarker, findNeedsInput, isSectionKey, SECTION_KEYS, sectionPosition, type SectionKey } from "./sections";
 
 export type Db = SupabaseClient;
 export type Result<T = undefined> =
@@ -558,6 +558,124 @@ export async function editSection(
     detail: { section: section.key, version, characters: content.length },
   });
   return log.result({ ok: true, message: approvalCleared ? "Saved. The proposal is back in review because it changed after submission." : "Saved.", data: { approvalCleared } });
+}
+
+// ---------------------------------------------------------------- gap answers (D43, E3)
+
+export const MAX_GAP_ANSWER_CHARS = 2000;
+
+/** Answers one [Needs input] marker. Code only, no AI: it is a hand edit of that one spot. */
+export async function answerGap(
+  db: Db,
+  user: CurrentUser,
+  proposalId: string,
+  sectionId: string,
+  expectedVersion: number,
+  marker: { raw: string; index: number },
+  rawAnswer: string,
+): Promise<Result<{ approvalCleared: boolean }>> {
+  const answer = rawAnswer.replace(/\r\n?/g, "\n").trim();
+  if (!answer) return { ok: false, message: "Write the answer first." };
+  if (answer.length > MAX_GAP_ANSWER_CHARS) return { ok: false, message: `Keep the answer under ${MAX_GAP_ANSWER_CHARS} characters.` };
+  if (findNeedsInput(answer).length) return { ok: false, message: "The answer cannot contain another [Needs input] marker." };
+  const sections = await loadSections(db, proposalId);
+  const section = sections.find((s) => s.id === sectionId);
+  if (!section) return { ok: false, message: "This section does not exist." };
+  if (section.current_version !== expectedVersion) return { ok: false, message: "This section changed since you opened the page. Reload, then answer again." };
+  const next = answerMarker(section.content, marker, answer);
+  if (next === null) return { ok: false, message: "That gap was already changed. Reload the page to see the latest text." };
+
+  const saved = await editSection(db, user, proposalId, sectionId, next, expectedVersion);
+  if (saved.ok) {
+    const log = new Log(proposalId, user.id);
+    await log.event({
+      type: "gap_answered",
+      status: "success",
+      message: `${user.fullName} answered "${marker.raw.slice(0, 120)}" in ${section.key.replace(/_/g, " ")}.`,
+      detail: { section: section.key, marker: marker.raw, answer: answer.slice(0, 500) },
+    });
+    return { ...saved, message: saved.data?.approvalCleared ? saved.message : "Gap filled." };
+  }
+  return saved;
+}
+
+// ---------------------------------------------------------------- history and restore (A7, E19)
+
+/** Puts an earlier version back as a NEW version: history is never deleted. */
+export async function restoreVersion(
+  db: Db,
+  user: CurrentUser,
+  proposalId: string,
+  sectionId: string,
+  versionToRestore: number,
+  expectedVersion: number,
+): Promise<Result> {
+  const log = new Log(proposalId, user.id);
+  const p = await loadProposal(db, proposalId);
+  if (!p) return { ok: false, message: "This proposal does not exist." };
+  const refusal = canEdit(actorOf(user), factsOf(p));
+  if (refusal) {
+    await log.event({ type: "restore_refused", status: "info", message: refusal });
+    return log.result({ ok: false, message: refusal });
+  }
+  const sections = await loadSections(db, proposalId);
+  const section = sections.find((s) => s.id === sectionId);
+  if (!section) return { ok: false, message: "This section does not exist." };
+  const label = section.key.replace(/_/g, " ");
+  if (section.current_version !== expectedVersion) return { ok: false, message: "This section changed since you opened its history. Reload and choose again." };
+
+  const { data: old, error: oldError } = await db
+    .from("section_versions")
+    .select("content")
+    .eq("section_id", sectionId)
+    .eq("version", versionToRestore)
+    .maybeSingle();
+  if (oldError) return { ok: false, message: "The history could not be read. Try again in a minute." };
+  if (!old) return { ok: false, message: `Version ${versionToRestore} does not exist.` };
+  const content = String(old.content);
+  if (content === section.content) return { ok: true, message: "That version is already the current text." };
+
+  const clear = await clearApprovalFirst(db, p, user, section.key, "restored an earlier version of", log);
+  if (!clear.ok) {
+    if (clear.reason === "db") return { ok: false, message: "The version could not be restored (database error). Try again." };
+    await log.event({ type: "restore_refused", status: "info", message: `Restore of ${label} refused: the proposal changed status meanwhile.` });
+    return log.result({ ok: false, message: "This proposal changed meanwhile (it may have been approved or sent). Reload and check before restoring." });
+  }
+
+  const version = expectedVersion + 1;
+  const { data: claimed, error } = await db
+    .from("proposal_sections")
+    .update({ content, current_version: version, locked_at: null })
+    .eq("id", sectionId)
+    .eq("current_version", expectedVersion)
+    .or(notLocked())
+    .select("id");
+  if (error) return { ok: false, message: "The version could not be restored (database error). Try again." };
+  if (!claimed || claimed.length === 0) {
+    await log.event({ type: "edit_conflict", status: "info", message: `Restore of ${label} refused: the section changed first.` });
+    return log.result({ ok: false, message: "Someone changed this section, or Claude is revising it. Reload and try again." });
+  }
+  try {
+    await write(() =>
+      db
+        .from("section_versions")
+        .insert({ section_id: sectionId, version, content, source: "restore", instruction: `Restored from version ${versionToRestore}`, created_by: user.id })
+        .select("id")
+        .single(),
+    );
+  } catch (err) {
+    await log.event({ type: "version_save_failed", status: "error", message: `Restored ${label}, but its history entry failed.`, detail: { error: err } });
+  }
+  await log.event({
+    type: "section_restored",
+    status: "success",
+    message: `${user.fullName} restored ${label} to version ${versionToRestore} (saved as version ${version}).`,
+    detail: { section: section.key, from_version: versionToRestore, version },
+  });
+  return log.result({
+    ok: true,
+    message: clear.cleared ? `Version ${versionToRestore} restored. The proposal is back in review because it changed after submission.` : `Version ${versionToRestore} restored.`,
+  });
 }
 
 // ---------------------------------------------------------------- revise one section with Claude (R5, D43)

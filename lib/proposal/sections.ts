@@ -54,3 +54,19 @@ export const NEEDS_INPUT = /\[\s*needs\s+input\s*:\s*([^\]]*)\]/gi;
 export function findNeedsInput(text: string): string[] {
   return [...text.matchAll(NEEDS_INPUT)].map((m) => m[1].trim());
 }
+
+export type GapMarker = { raw: string; what: string; index: number };
+
+/** Each marker as written, with what it asks for and where it starts (D43: one answer box per gap). */
+export function gapMarkers(text: string): GapMarker[] {
+  return [...text.matchAll(NEEDS_INPUT)].map((m) => ({ raw: m[0], what: m[1].trim() || "missing detail", index: m.index ?? 0 }));
+}
+
+/**
+ * Puts an answer in place of one marker. Returns null when that exact marker is no longer at that
+ * place (someone changed the section), so a stale answer never lands in the wrong spot.
+ */
+export function answerMarker(text: string, marker: { raw: string; index: number }, answer: string): string | null {
+  if (text.slice(marker.index, marker.index + marker.raw.length) !== marker.raw) return null;
+  return text.slice(0, marker.index) + answer + text.slice(marker.index + marker.raw.length);
+}
