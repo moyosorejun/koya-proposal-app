@@ -1,0 +1,27 @@
+// Sign out as a plain POST to a fixed URL, not a server action.
+// A server action is addressed by an ID that changes with every build, so a page opened before a
+// deploy could not sign out after it ("Failed to find Server Action"). This URL never changes.
+import { NextResponse, type NextRequest } from "next/server";
+import { getAuthState } from "@/lib/auth";
+import { logEvent } from "@/lib/events";
+import { sameOrigin } from "@/lib/same-origin";
+import { createClient } from "@/lib/supabase/server";
+
+export async function POST(request: NextRequest) {
+  const login = new URL("/login", request.url);
+  if (!sameOrigin(request)) return new NextResponse("Sign out must come from this site.", { status: 403 });
+  // Signing out must still work if the profile cannot be read, so a failed lookup is ignored.
+  const state = await getAuthState().catch(() => null);
+  if (state?.status === "ok") {
+    await logEvent({ type: "signed_out", status: "info", message: "Signed out.", actorId: state.user.id });
+  }
+  const supabase = await createClient();
+  await supabase.auth.signOut();
+  // 303 turns the POST into a GET of the login page.
+  return NextResponse.redirect(login, 303);
+}
+
+/** Opening the URL directly does nothing harmful: it just goes home. */
+export function GET(request: NextRequest) {
+  return NextResponse.redirect(new URL("/", request.url), 303);
+}

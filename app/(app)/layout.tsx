@@ -12,7 +12,6 @@ import { ToastProvider } from "@/components/ui/toast";
 import { Wordmark } from "@/components/ui/wordmark";
 import { getAuthState, ROLE_LABELS, type CurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { signOut } from "./actions";
 
 // The shell for every signed-in page (Koya Studio, D45): a left sidebar on wide screens,
 // a top bar with a Menu sheet below 768px (the sheet holds the same sidebar). The parts that read the session sit inside
@@ -111,7 +110,7 @@ async function SidebarUser() {
         ) : (
           <p className="min-w-0 flex-1 truncate text-[13px] text-soft">{state.status === "no_profile" ? state.email : null}</p>
         )}
-        <form action={signOut}>
+        <form method="post" action="/auth/sign-out">
           <button type="submit" aria-label="Sign out" title="Sign out" className="grid size-8 place-items-center rounded-control text-faint hover:bg-hover hover:text-ink">
             <LogOutIcon />
           </button>

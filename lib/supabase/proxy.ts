@@ -7,9 +7,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { supabasePublicEnv } from "@/lib/env.public";
 
-/** Paths anyone may open without signing in. /p/ is the client proposal view (token link). */
+/** Paths anyone may open without signing in. /p/ is the client proposal view (token link).
+ *  /auth/sign-out must work even when the session has already ended. */
 export function isPublicPath(pathname: string): boolean {
-  return pathname === "/login" || pathname.startsWith("/p/");
+  return pathname === "/login" || pathname === "/auth/sign-out" || pathname.startsWith("/p/");
 }
 
 export async function updateSession(request: NextRequest) {

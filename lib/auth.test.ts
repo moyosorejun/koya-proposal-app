@@ -100,6 +100,8 @@ describe("isPublicPath (proxy)", () => {
     ["/admin/health", false],
     ["/loginx", false],
     ["/px", false],
+    ["/auth/sign-out", true],
+    ["/auth/sign-outx", false],
   ])("%s -> %s", (path, expected) => {
     expect(isPublicPath(path)).toBe(expected);
   });
