@@ -47,6 +47,19 @@ export type GenerateResult =
 
 export const MAX_TOKENS = 16000; // room for adaptive thinking plus ~7 sections of JSON (CLAUDE.md rule 9)
 export const CALL_TIMEOUT_MS = 90_000;
+/** The whole job (all tries plus a repair) must end well inside Vercel Hobby's 300 s limit, or the
+ *  server is killed mid-call and the proposal is left in "generating" (Phase 4a finding, D56). */
+export const AI_BUDGET_MS = 240_000;
+/** A repair call is only started with at least this much of the budget left. */
+export const REPAIR_MIN_MS = 60_000;
+
+/** Raised instead of starting a call that could not finish inside the budget. */
+export class BudgetExceeded extends Error {
+  constructor() {
+    super("The time budget for this AI job ran out.");
+    this.name = "BudgetExceeded";
+  }
+}
 
 type Options = {
   client: MessagesClient;
@@ -63,6 +76,7 @@ export function describeAiError(err: unknown): { code: string; message: string }
   const inner = err instanceof RetryError ? err.lastError : err;
   const status = typeof (inner as { status?: unknown })?.status === "number" ? (inner as { status: number }).status : undefined;
   const name = inner instanceof Error ? inner.name : "";
+  if (inner instanceof BudgetExceeded) return { code: "budget", message: "The AI service was too slow to finish in time, so this was stopped. Nothing was saved. Click Retry." };
   if (status === 401 || status === 403) {
     return { code: `http_${status}`, message: "AI service not configured, contact an admin. Nothing was charged." };
   }
@@ -95,6 +109,8 @@ type StructuredOptions<T> = {
   unreadableMessage: string;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  /** Total time for all tries and the repair. Default AI_BUDGET_MS. */
+  budgetMs?: number;
 };
 
 export type StructuredResult<T> =
@@ -109,6 +125,7 @@ export type StructuredResult<T> =
 export async function runStructured<T>(o: StructuredOptions<T>): Promise<StructuredResult<T>> {
   const { client, model, sleep, now = Date.now } = o;
   const calls: CallRecord[] = [];
+  const deadlineAt = now() + (o.budgetMs ?? AI_BUDGET_MS);
 
   const call = async (content: string, purpose: CallRecord["purpose"]) => {
     const started = now();
@@ -117,6 +134,9 @@ export async function runStructured<T>(o: StructuredOptions<T>): Promise<Structu
       const { value, attempts: used } = await withRetry(
         () => {
           attempts += 1;
+          // Each try gets the normal limit or whatever is left of the budget, whichever is shorter.
+          const left = deadlineAt - now();
+          if (left < 5_000) throw new BudgetExceeded();
           return client.messages.create(
             {
               model,
@@ -126,10 +146,10 @@ export async function runStructured<T>(o: StructuredOptions<T>): Promise<Structu
               output_config: { effort: o.effort, format: { type: "json_schema", schema: o.jsonSchema } },
             },
             // The SDK's own retries are off: withRetry does it, so every attempt is counted and logged.
-            { timeout: CALL_TIMEOUT_MS, maxRetries: 0 },
+            { timeout: Math.min(CALL_TIMEOUT_MS, left), maxRetries: 0 },
           );
         },
-        { retries: 2, isRetryable: isRetryableHttp, sleep },
+        { retries: 2, isRetryable: isRetryableHttp, sleep, now, deadlineAt },
       );
       const text = textOf(value);
       const record: CallRecord = {
@@ -176,10 +196,18 @@ export async function runStructured<T>(o: StructuredOptions<T>): Promise<Structu
   const read = o.read(first.text);
   if (read.ok) return { ok: true, output: read.value, calls, repaired: false };
 
-  // The bad answer goes back as quoted data in a new single-turn request, so no earlier assistant
-  // turn has to be replayed.
   first.record.status = "error";
   first.record.error_code = first.reply.stop_reason === "max_tokens" ? "max_tokens" : "malformed_json";
+  // A reply cut off by max_tokens would be cut off again by a repair with the same cap: no second call.
+  if (first.reply.stop_reason === "max_tokens") {
+    return { ok: false, errorCode: "max_tokens", message: "The AI answer was too long and was cut off. Shorten the intake or notes, then click Retry.", calls };
+  }
+  // Not enough time left for a repair to finish inside the budget: stop cleanly instead.
+  if (deadlineAt - now() < REPAIR_MIN_MS) {
+    return { ok: false, errorCode: "budget", message: o.unreadableMessage, calls };
+  }
+  // The bad answer goes back as quoted data in a new single-turn request, so no earlier assistant
+  // turn has to be replayed.
   const repairContent = `${o.userMessage}
 
 A previous attempt produced this answer, which was not valid JSON in the required shape (${read.problem}):

@@ -11,14 +11,16 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CurrentUser } from "@/lib/auth";
 import { logEvent, type EventInput } from "@/lib/events";
 import { withRetry } from "@/lib/retry";
+import { takeFlag, TestModeFailure } from "@/lib/test-mode";
 import { generateProposal, type CallRecord, type MessagesClient } from "@/lib/ai/generate";
+import { readGeneration, type GenerationOutput } from "@/lib/ai/schema";
 import { REVISE_MAX_INSTRUCTION } from "@/lib/ai/prompt";
 import { reviseSection } from "@/lib/ai/revise";
 import { cleanFill, fillFromDocument, type FillField } from "@/lib/ai/fill";
 import { LIMITS, type Intake } from "@/lib/intake";
 import { isProposalStatus, type ProposalStatus } from "@/lib/status";
 import { clientEmailHtml, clientEmailSubject, clientEmailText } from "@/lib/email/client-email";
-import { sendMail } from "@/lib/email/send";
+import { mailSettings, sendMail, type MailResult } from "@/lib/email/send";
 import { pdfFilename, renderProposalPdf } from "@/lib/pdf/proposal-pdf";
 import { contentFingerprint } from "./fingerprint";
 import { fillPlaceholders, formatCallDate, type NameFacts } from "./placeholders";
@@ -89,6 +91,37 @@ async function write<T>(fn: () => PromiseLike<{ data: T; error: { message: strin
   return value;
 }
 
+/** The message for a database that could not be reached, used by every claim (Phase 4a, row 3). */
+export const DB_UNREACHABLE = "The database could not be reached. Nothing changed. Try again in a minute.";
+
+export type Claim<T> = { kind: "claimed"; rows: T[] } | { kind: "none" } | { kind: "db_error"; error: unknown };
+
+/**
+ * A conditional update ("claim", rule 5) with retries. It tells apart the two ways it can come back
+ * empty: someone else got there first ("none"), or the database could not be reached ("db_error").
+ * Before Phase 4a both looked the same, so a database outage was shown as "already being sent".
+ */
+async function claim<T = { id: string }>(fn: () => PromiseLike<{ data: T[] | null; error: { message: string } | null; status: number }>): Promise<Claim<T>> {
+  try {
+    const rows = await write(fn);
+    return rows && rows.length > 0 ? { kind: "claimed", rows } : { kind: "none" };
+  } catch (error) {
+    return { kind: "db_error", error };
+  }
+}
+
+/** A status write that must not be lost (fail paths, final status). Retried; if it still fails it is
+ *  reported on the server console and the stuck check repairs the proposal later (A20). */
+async function mustWrite(label: string, fn: () => PromiseLike<{ data: unknown; error: { message: string } | null; status: number }>): Promise<boolean> {
+  try {
+    await write(fn);
+    return true;
+  } catch (err) {
+    console.error(`[service] ${label} could not be saved: ${err instanceof Error ? err.message : String(err)}`);
+    return false;
+  }
+}
+
 const actorOf = (u: CurrentUser): Actor => ({ id: u.id, role: u.role });
 const factsOf = (p: ProposalRow): ProposalFacts => ({ status: p.status, createdBy: p.created_by });
 const namesOf = (p: ProposalRow): NameFacts => ({
@@ -101,9 +134,16 @@ const namesOf = (p: ProposalRow): NameFacts => ({
 /** Logs and remembers whether logging worked, so the action can say "logging failed" (E34). */
 class Log {
   failed = false;
-  constructor(private readonly proposalId: string | null, private readonly actorId: string) {}
+  private checked = false;
+  constructor(private readonly proposalId: string | null, private readonly actorId: string, private readonly db?: Db) {}
   async event(e: Omit<EventInput, "proposalId" | "actorId">) {
-    const r = await logEvent({ ...e, proposalId: this.proposalId, actorId: this.actorId });
+    // TEST MODE "logging": the first event of one action fails to write (checked once per action).
+    let forceFailure: string | undefined;
+    if (!this.checked && this.db) {
+      this.checked = true;
+      if (await takeFlag(this.db, "logging", { proposalId: this.proposalId, actorId: this.actorId })) forceFailure = "TEST MODE: the activity log could not be written.";
+    }
+    const r = await logEvent({ ...e, proposalId: this.proposalId, actorId: this.actorId }, { forceFailure });
     if (!r.logged) this.failed = true;
   }
   result<T>(r: Result<T>): Result<T> {
@@ -215,7 +255,7 @@ export async function dismissFactFlag(
   value: string,
   rawReason: string,
 ): Promise<Result> {
-  const log = new Log(proposalId, user.id);
+  const log = new Log(proposalId, user.id, db);
   const reason = rawReason.trim();
   if (reason.length < 5) return { ok: false, message: "Write why this value is right (at least a few words), so the approver can see it." };
   if (reason.length > 500) return { ok: false, message: "Keep the reason under 500 characters." };
@@ -268,7 +308,7 @@ export async function createProposal(
   supportingText: string,
   document: UploadedDocument | null = null,
 ): Promise<Result<{ id: string }>> {
-  const log = new Log(null, user.id);
+  const log = new Log(null, user.id, db);
   let id: string;
   try {
     const row = await write(() =>
@@ -293,7 +333,7 @@ export async function createProposal(
     return log.result({ ok: false, message: "The proposal could not be saved. Nothing was generated. Try again in a minute." });
   }
 
-  const plog = new Log(id, user.id);
+  const plog = new Log(id, user.id, db);
   await plog.event({
     type: "created",
     status: "success",
@@ -343,7 +383,7 @@ export async function fillIntakeFromDocument(
   filename: string,
   makeAi: AiFactory,
 ): Promise<Result<{ fields: Partial<Record<FillField, string>> }>> {
-  const log = new Log(null, user.id);
+  const log = new Log(null, user.id, db);
   const text = rawText.trim();
   if (!text) return { ok: false, message: "Upload a document first." };
   if (text.length > LIMITS.supporting_text) return { ok: false, message: "This document is too long to fill from. Upload a shorter one." };
@@ -368,7 +408,8 @@ export async function fillIntakeFromDocument(
 
   let ai: ReturnType<AiFactory>;
   try {
-    ai = makeAi();
+    // TEST MODE "ai_fill": Claude fails on every try; the form keeps what was typed.
+    ai = (await takeFlag(db, "ai_fill", { proposalId: null, actorId: user.id })) ? testModeAi(makeAi) : makeAi();
   } catch {
     await log.event({ type: "fill_failed", status: "error", message: "Fill from document: the AI service is not configured." });
     return log.result({ ok: false, message: "AI service not configured, contact an admin. Type the fields by hand. Nothing was charged." });
@@ -442,8 +483,27 @@ async function writeAiCalls(
 
 export type AiFactory = () => { client: MessagesClient; model: string };
 
+/** TEST MODE stand-in for Claude: every try fails like a real outage (HTTP 503), so the real retry and
+ *  failure path runs. It never contacts Claude, so forcing a failure costs nothing and needs no key. */
+export function testModeAi(makeAi: AiFactory): ReturnType<AiFactory> {
+  let model = "test-mode";
+  try {
+    model = makeAi().model;
+  } catch {
+    // No key configured: the forced failure still works.
+  }
+  const client = {
+    messages: {
+      create: async () => {
+        throw Object.assign(new Error("TEST MODE: the AI service is unavailable (503)."), { status: 503, name: "APIError" });
+      },
+    },
+  } as unknown as MessagesClient;
+  return { client, model };
+}
+
 export async function generateDraft(db: Db, user: CurrentUser, proposalId: string, makeAi: AiFactory): Promise<Result> {
-  const log = new Log(proposalId, user.id);
+  const log = new Log(proposalId, user.id, db);
   const p = await loadProposal(db, proposalId);
   if (!p) return { ok: false, message: "This proposal does not exist." };
 
@@ -454,31 +514,41 @@ export async function generateDraft(db: Db, user: CurrentUser, proposalId: strin
   }
 
   // The run lock (A9, E14): only one request can move the proposal into "generating".
-  const { data: claimed, error: claimError } = await db
-    .from("proposals")
-    .update({ status: "generating", last_error: null })
-    .eq("id", proposalId)
-    .in("status", ["draft", "generation_failed"])
-    .select("id");
-  if (claimError) return { ok: false, message: "Could not start generating (database error). Try again." };
-  if (!claimed || claimed.length === 0) {
+  const claimed = await claim(() => db.from("proposals").update({ status: "generating", last_error: null }).eq("id", proposalId).in("status", ["draft", "generation_failed"]).select("id"));
+  if (claimed.kind === "db_error") {
+    await log.event({ type: "generate_failed_to_start", status: "error", message: DB_UNREACHABLE, detail: { code: "db_unreachable", error: claimed.error } });
+    return log.result({ ok: false, message: DB_UNREACHABLE, code: "db_unreachable" });
+  }
+  if (claimed.kind === "none") {
     await log.event({ type: "generate_refused", status: "info", message: "Generate was clicked while a draft was already being generated." });
     return log.result({ ok: false, message: "A draft is already being generated for this proposal. Wait for it to finish." });
   }
 
-
-  const { data: materials } = await db.from("supporting_materials").select("extracted_text").eq("proposal_id", proposalId).order("created_at");
-  const supportingText = (materials ?? []).map((m) => m.extracted_text as string).join("\n\n");
-
   const fail = async (message: string, code: string, detail: Record<string, unknown>) => {
-    await db.from("proposals").update({ status: "generation_failed", last_error: message }).eq("id", proposalId).eq("status", "generating");
+    // Retried: a failure that cannot be recorded would leave the proposal in "generating". If it still
+    // cannot be saved, the stuck check moves it to generation_failed within 10 minutes (A20).
+    await mustWrite("generation_failed status", () => db.from("proposals").update({ status: "generation_failed", last_error: message }).eq("id", proposalId).eq("status", "generating").select("id"));
     await log.event({ type: "generation_failed", status: "error", message, detail: { code, ...detail } });
     return log.result<undefined>({ ok: false, message, code });
   };
 
+  // TEST MODE "stuck": stop here as if the server was killed mid-generation, with the clock moved back
+  // past the 10-minute limit, so reloading the page shows the stuck check repairing it (E41).
+  if (await takeFlag(db, "stuck", { proposalId, actorId: user.id })) {
+    await mustWrite("TEST MODE stuck back-date", () =>
+      db.from("proposals").update({ status_changed_at: new Date(Date.now() - 11 * 60 * 1000).toISOString() }).eq("id", proposalId).eq("status", "generating").select("id"),
+    );
+    return log.result({ ok: false, message: "TEST MODE: generation stopped as if the server crashed. Reload the page: the stuck check will move it to failed.", code: "test_stuck" });
+  }
+
+  // The notes must load: a draft written without them would silently miss what the salesperson gave (row 1).
+  const { data: materials, error: materialsError } = await db.from("supporting_materials").select("extracted_text").eq("proposal_id", proposalId).order("created_at");
+  if (materialsError) return fail("Your supporting notes could not be loaded, so nothing was sent to Claude. Click Retry in a minute.", "materials_unreadable", { error: materialsError.message });
+  const supportingText = (materials ?? []).map((m) => m.extracted_text as string).join("\n\n");
+
   let ai: ReturnType<AiFactory>;
   try {
-    ai = makeAi();
+    ai = (await takeFlag(db, "ai_generate", { proposalId, actorId: user.id })) ? testModeAi(makeAi) : makeAi();
   } catch {
     // E13: no key configured. Nothing was sent to Claude, nothing was charged.
     return fail("AI service not configured, contact an admin. Nothing was charged.", "not_configured", {});
@@ -496,34 +566,17 @@ export async function generateDraft(db: Db, user: CurrentUser, proposalId: strin
   const spend = result.calls.reduce((sum, c) => sum + c.cost_usd, 0);
   if (!result.ok) return fail(result.message, result.errorCode, { calls: result.calls.length, cost_usd: spend });
 
-  // Save the 7 sections, names filled in by code (D36), each as version 1 (or the next version).
-  const names = namesOf(p);
   try {
-    const existing = await loadSections(db, proposalId);
-    for (const key of SECTION_KEYS) {
-      const content = fillPlaceholders(result.output.sections[key], names);
-      const current = existing.find((s) => s.key === key);
-      const version = (current?.current_version ?? 0) + 1;
-      const section = current
-        ? await write(() => db.from("proposal_sections").update({ content, current_version: version, locked_at: null }).eq("id", current.id).select("id").single())
-        : await write(() =>
-            db.from("proposal_sections").insert({ proposal_id: proposalId, key, position: sectionPosition(key), content, current_version: version }).select("id").single(),
-          );
-      await write(() =>
-        db
-          .from("section_versions")
-          .insert({ section_id: (section as { id: string }).id, version, content, source: "ai_generate", created_by: user.id })
-          .select("id")
-          .single(),
-      );
-    }
+    // TEST MODE "db_save": the save fails after Claude has written (and been paid for) the draft (E40).
+    if (await takeFlag(db, "db_save", { proposalId, actorId: user.id })) throw new TestModeFailure("db_save", "TEST MODE: the database refused the save.", { status: 503 });
+    await saveDraftSections(db, p, user, result.output);
   } catch (err) {
     // A19: the raw model output is kept in ai_calls.output, so nothing is lost.
-    return fail("The draft was written but could not be saved. The AI output is kept; click Retry.", "save_failed", { error: err });
+    return fail("The draft was written but could not be saved. Its text is kept: click Recover draft (no new Claude call, no cost).", "save_failed", { error: err });
   }
 
-  const { data: done } = await db.from("proposals").update({ status: "in_review", last_error: null }).eq("id", proposalId).eq("status", "generating").select("id");
-  if (!done || done.length === 0) {
+  const done = await claim(() => db.from("proposals").update({ status: "in_review", last_error: null }).eq("id", proposalId).eq("status", "generating").select("id"));
+  if (done.kind !== "claimed") {
     return fail("The draft was saved but the status could not be updated. Reload the page.", "status_update_failed", {});
   }
 
@@ -542,10 +595,86 @@ export async function generateDraft(db: Db, user: CurrentUser, proposalId: strin
   return log.result({ ok: true, message: markers ? `Draft generated. ${markers} ${markers === 1 ? "gap needs" : "gaps need"} your input.` : "Draft generated." });
 }
 
+/** Saves the 7 sections, names filled in by code (D36), each as version 1 (or the next version). Throws on a failed write. */
+async function saveDraftSections(db: Db, p: ProposalRow, user: CurrentUser, output: GenerationOutput): Promise<void> {
+  const names = namesOf(p);
+  const existing = await loadSections(db, p.id);
+  for (const key of SECTION_KEYS) {
+    const content = fillPlaceholders(output.sections[key], names);
+    const current = existing.find((s) => s.key === key);
+    const version = (current?.current_version ?? 0) + 1;
+    const section = current
+      ? await write(() => db.from("proposal_sections").update({ content, current_version: version, locked_at: null }).eq("id", current.id).select("id").single())
+      : await write(() => db.from("proposal_sections").insert({ proposal_id: p.id, key, position: sectionPosition(key), content, current_version: version }).select("id").single());
+    await write(() =>
+      db.from("section_versions").insert({ section_id: (section as { id: string }).id, version, content, source: "ai_generate", created_by: user.id }).select("id").single(),
+    );
+  }
+}
+
+/** Failure codes after which Claude's answer exists but never reached the sections (A19, E40). */
+const RECOVERABLE_CODES = ["save_failed", "status_update_failed"];
+
+/**
+ * Recover draft (A19, E40): rebuilds the sections from Claude's answer kept in ai_calls.output.
+ * No Claude call and no cost. Claimed like Generate, so it cannot run twice or alongside a Retry.
+ */
+export async function recoverDraft(db: Db, user: CurrentUser, proposalId: string): Promise<Result> {
+  const log = new Log(proposalId, user.id, db);
+  const p = await loadProposal(db, proposalId);
+  if (!p) return { ok: false, message: "This proposal does not exist." };
+  const refusal = p.status === "generation_failed" ? canGenerate(actorOf(user), factsOf(p)) : "There is no failed draft to recover on this proposal.";
+  if (refusal) {
+    await log.event({ type: "recover_refused", status: "info", message: refusal, detail: { status: p.status } });
+    return log.result({ ok: false, message: refusal });
+  }
+
+  // Only after a save failure: other failures (Claude down, notes unreadable) have no answer to recover.
+  const [{ data: lastFailure, error: failureError }, { data: lastCall, error: callError }] = await Promise.all([
+    db.from("proposal_events").select("detail").eq("proposal_id", proposalId).eq("type", "generation_failed").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    db.from("ai_calls").select("status, output").eq("proposal_id", proposalId).is("section_key", null).in("purpose", ["generate", "repair"]).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  if (failureError || callError) {
+    await log.event({ type: "recover_failed", status: "error", message: "Recover draft could not read the log.", detail: { code: "db_unreachable", error: (failureError ?? callError)?.message } });
+    return log.result({ ok: false, message: DB_UNREACHABLE, code: "db_unreachable" });
+  }
+  const failureCode = (lastFailure?.detail as { code?: string } | null)?.code;
+  const kept = lastCall?.status === "success" && typeof lastCall.output === "string" ? readGeneration(lastCall.output) : null;
+  if (!failureCode || !RECOVERABLE_CODES.includes(failureCode) || !kept?.ok) {
+    await log.event({ type: "recover_refused", status: "info", message: "Recover draft found no kept answer from the last attempt.", detail: { failure_code: failureCode ?? null } });
+    return log.result({ ok: false, message: "There is no kept draft to recover: the last attempt failed before Claude finished. Click Retry to generate again." });
+  }
+
+  const claimed = await claim(() => db.from("proposals").update({ status: "generating", last_error: null }).eq("id", proposalId).eq("status", "generation_failed").select("id"));
+  if (claimed.kind === "db_error") {
+    await log.event({ type: "recover_failed", status: "error", message: DB_UNREACHABLE, detail: { code: "db_unreachable", error: claimed.error } });
+    return log.result({ ok: false, message: DB_UNREACHABLE, code: "db_unreachable" });
+  }
+  if (claimed.kind === "none") return log.result({ ok: false, message: "This proposal changed meanwhile (a Retry may be running). Reload the page." });
+
+  const fail = async (message: string, code: string, detail: Record<string, unknown> = {}) => {
+    await mustWrite("generation_failed after recover", () => db.from("proposals").update({ status: "generation_failed", last_error: message }).eq("id", proposalId).eq("status", "generating").select("id"));
+    await log.event({ type: "generation_failed", status: "error", message, detail: { code, recovering: true, ...detail } });
+    return log.result<undefined>({ ok: false, message, code });
+  };
+  try {
+    await saveDraftSections(db, p, user, kept.value);
+  } catch (err) {
+    return fail("The kept draft could not be saved either. Try Recover draft again in a minute.", "save_failed", { error: err });
+  }
+  const done = await claim(() => db.from("proposals").update({ status: "in_review", last_error: null }).eq("id", proposalId).eq("status", "generating").select("id"));
+  if (done.kind !== "claimed") return fail("The draft was saved but the status could not be updated. Reload the page.", "status_update_failed");
+
+  await logFactCheck(db, p, await loadSections(db, proposalId).catch(() => []), log, "the recovered draft");
+  const markers = SECTION_KEYS.reduce((n, key) => n + findNeedsInput(kept.value.sections[key]).length, 0);
+  await log.event({ type: "draft_recovered", status: "success", message: `${user.fullName} recovered the draft from Claude's kept answer. No new Claude call, no cost.`, detail: { gaps: markers } });
+  return log.result({ ok: true, message: markers ? `Draft recovered. ${markers} ${markers === 1 ? "gap needs" : "gaps need"} your input.` : "Draft recovered." });
+}
+
 // ---------------------------------------------------------------- shared by edit, revise, restore
 
 /** A section lock older than this is left over from a crash or timeout and no longer counts (A20). */
-export const LOCK_STALE_MS = 3 * 60 * 1000;
+export const LOCK_STALE_MS = 5 * 60 * 1000;
 const lockCutoff = () => new Date(Date.now() - LOCK_STALE_MS).toISOString();
 /** PostgREST filter: the section is not being revised by Claude right now. */
 const notLocked = () => `locked_at.is.null,locked_at.lt.${lockCutoff()}`;
@@ -571,14 +700,11 @@ async function clearApprovalFirst(
   log: Log,
 ): Promise<{ ok: true; cleared: boolean } | { ok: false; reason: "db" | "changed" }> {
   if (p.status !== "pending_approval" && p.status !== "approved" && p.status !== "send_failed") return { ok: true, cleared: false };
-  const { data, error } = await db
-    .from("proposals")
-    .update({ status: "in_review", approved_by: null, approved_at: null, approved_fingerprint: null })
-    .eq("id", p.id)
-    .eq("status", p.status)
-    .select("id");
-  if (error) return { ok: false, reason: "db" };
-  if (!data || data.length === 0) return { ok: false, reason: "changed" };
+  const cleared = await claim(() =>
+    db.from("proposals").update({ status: "in_review", approved_by: null, approved_at: null, approved_fingerprint: null }).eq("id", p.id).eq("status", p.status).select("id"),
+  );
+  if (cleared.kind === "db_error") return { ok: false, reason: "db" };
+  if (cleared.kind === "none") return { ok: false, reason: "changed" };
   await log.event({
     type: "approval_cleared",
     status: "info",
@@ -598,7 +724,7 @@ export async function editSection(
   rawContent: string,
   expectedVersion: number,
 ): Promise<Result<{ approvalCleared: boolean }>> {
-  const log = new Log(proposalId, user.id);
+  const log = new Log(proposalId, user.id, db);
   const p = await loadProposal(db, proposalId);
   if (!p) return { ok: false, message: "This proposal does not exist." };
   const refusal = canEdit(actorOf(user), factsOf(p));
@@ -622,7 +748,7 @@ export async function editSection(
   // unapproved text never reaches a proposal that is being sent or was just approved (audit M1, L3).
   const clear = await clearApprovalFirst(db, p, user, section.key, "edited", log);
   if (!clear.ok) {
-    if (clear.reason === "db") return { ok: false, message: "The section could not be saved (database error). Your text is still in the box; try again." };
+    if (clear.reason === "db") return { ok: false, message: "The database could not be reached, so the section was not saved. Your text is still in the box; try again in a minute.", code: "db_unreachable" };
     await log.event({ type: "edit_refused", status: "info", message: `Edit to ${section.key} refused: the proposal changed status while it was being saved.` });
     return log.result({ ok: false, message: "This proposal changed while you were editing (it may have been approved or sent). Copy your text, reload, and check before editing." });
   }
@@ -631,15 +757,14 @@ export async function editSection(
   // Last-write check: only saves if nobody saved a newer version meanwhile (E20), and not while
   // Claude is revising this section (a lock older than LOCK_STALE_MS is left over from a crash).
   const version = expectedVersion + 1;
-  const { data: claimed, error } = await db
-    .from("proposal_sections")
-    .update({ content, current_version: version, locked_at: null })
-    .eq("id", sectionId)
-    .eq("current_version", expectedVersion)
-    .or(notLocked())
-    .select("id");
-  if (error) return { ok: false, message: "The section could not be saved (database error). Your text is still in the box; try again." };
-  if (!claimed || claimed.length === 0) {
+  const saved = await claim(() =>
+    db.from("proposal_sections").update({ content, current_version: version, locked_at: null }).eq("id", sectionId).eq("current_version", expectedVersion).or(notLocked()).select("id"),
+  );
+  if (saved.kind === "db_error") {
+    await log.event({ type: "edit_failed", status: "error", message: `Edit to ${section.key} not saved: the database could not be reached.`, detail: { code: "db_unreachable", error: saved.error } });
+    return log.result({ ok: false, message: "The database could not be reached, so the section was not saved. Your text is still in the box; try again in a minute.", code: "db_unreachable" });
+  }
+  if (saved.kind === "none") {
     if (await sectionLocked(db, sectionId)) {
       await log.event({ type: "edit_conflict", status: "info", message: `Edit to ${section.key} refused: Claude was revising it.` });
       return log.result({ ok: false, message: "Claude is revising this section right now. Copy your text, wait for it to finish, then reload." });
@@ -692,7 +817,7 @@ export async function answerGap(
 
   const saved = await editSection(db, user, proposalId, sectionId, next, expectedVersion);
   if (saved.ok) {
-    const log = new Log(proposalId, user.id);
+    const log = new Log(proposalId, user.id, db);
     await log.event({
       type: "gap_answered",
       status: "success",
@@ -715,7 +840,7 @@ export async function restoreVersion(
   versionToRestore: number,
   expectedVersion: number,
 ): Promise<Result> {
-  const log = new Log(proposalId, user.id);
+  const log = new Log(proposalId, user.id, db);
   const p = await loadProposal(db, proposalId);
   if (!p) return { ok: false, message: "This proposal does not exist." };
   const refusal = canEdit(actorOf(user), factsOf(p));
@@ -742,21 +867,17 @@ export async function restoreVersion(
 
   const clear = await clearApprovalFirst(db, p, user, section.key, "restored an earlier version of", log);
   if (!clear.ok) {
-    if (clear.reason === "db") return { ok: false, message: "The version could not be restored (database error). Try again." };
+    if (clear.reason === "db") return { ok: false, message: "The database could not be reached. The version was not restored. Try again in a minute.", code: "db_unreachable" };
     await log.event({ type: "restore_refused", status: "info", message: `Restore of ${label} refused: the proposal changed status meanwhile.` });
     return log.result({ ok: false, message: "This proposal changed meanwhile (it may have been approved or sent). Reload and check before restoring." });
   }
 
   const version = expectedVersion + 1;
-  const { data: claimed, error } = await db
-    .from("proposal_sections")
-    .update({ content, current_version: version, locked_at: null })
-    .eq("id", sectionId)
-    .eq("current_version", expectedVersion)
-    .or(notLocked())
-    .select("id");
-  if (error) return { ok: false, message: "The version could not be restored (database error). Try again." };
-  if (!claimed || claimed.length === 0) {
+  const restored = await claim(() =>
+    db.from("proposal_sections").update({ content, current_version: version, locked_at: null }).eq("id", sectionId).eq("current_version", expectedVersion).or(notLocked()).select("id"),
+  );
+  if (restored.kind === "db_error") return { ok: false, message: "The database could not be reached. The version was not restored. Try again in a minute.", code: "db_unreachable" };
+  if (restored.kind === "none") {
     await log.event({ type: "edit_conflict", status: "info", message: `Restore of ${label} refused: the section changed first.` });
     return log.result({ ok: false, message: "Someone changed this section, or Claude is revising it. Reload and try again." });
   }
@@ -795,7 +916,7 @@ export async function regenerateSection(
   rawInstruction: string,
   makeAi: AiFactory,
 ): Promise<Result> {
-  const log = new Log(proposalId, user.id);
+  const log = new Log(proposalId, user.id, db);
   const instruction = rawInstruction.replace(/\r\n?/g, "\n").trim();
   if (instruction.length < MIN_INSTRUCTION_CHARS) return { ok: false, message: "Say what Claude should change in this section." };
   if (instruction.length > REVISE_MAX_INSTRUCTION) return { ok: false, message: `Keep the instruction under ${REVISE_MAX_INSTRUCTION} characters.` };
@@ -814,19 +935,16 @@ export async function regenerateSection(
 
   // The section lock (rule 5): one revision at a time per section. A stale lock (crash) is taken over.
   const lockedAt = new Date().toISOString();
-  const { data: locked, error: lockError } = await db
-    .from("proposal_sections")
-    .update({ locked_at: lockedAt })
-    .eq("id", sectionId)
-    .eq("current_version", section.current_version)
-    .or(notLocked())
-    .select("id");
-  if (lockError) return { ok: false, message: "Could not start the revision (database error). Try again." };
-  if (!locked || locked.length === 0) {
+  const locked = await claim(() => db.from("proposal_sections").update({ locked_at: lockedAt }).eq("id", sectionId).eq("current_version", section.current_version).or(notLocked()).select("id"));
+  if (locked.kind === "db_error") {
+    await log.event({ type: "regeneration_failed", status: "error", message: `Revising ${label} could not start: the database could not be reached.`, detail: { code: "db_unreachable", error: locked.error } });
+    return log.result({ ok: false, message: "The database could not be reached, so the revision did not start. Nothing was charged. Try again in a minute.", code: "db_unreachable" });
+  }
+  if (locked.kind === "none") {
     await log.event({ type: "regenerate_refused", status: "info", message: `Revise ${label} was clicked while it was already being revised or had just changed.` });
     return log.result({ ok: false, message: "This section is already being revised, or someone just changed it. Wait a moment and reload." });
   }
-  const release = () => db.from("proposal_sections").update({ locked_at: null }).eq("id", sectionId).eq("locked_at", lockedAt);
+  const release = () => mustWrite("revise lock release", () => db.from("proposal_sections").update({ locked_at: null }).eq("id", sectionId).eq("locked_at", lockedAt).select("id"));
 
   // E18: on any failure the section keeps its text; only the lock is released.
   const fail = async (message: string, code: string, detail: Record<string, unknown> = {}) => {
@@ -837,11 +955,13 @@ export async function regenerateSection(
 
   let ai: ReturnType<AiFactory>;
   try {
-    ai = makeAi();
+    // TEST MODE "ai_regenerate" (E18): Claude fails on every try; the section keeps its text.
+    ai = (await takeFlag(db, "ai_regenerate", { proposalId, actorId: user.id })) ? testModeAi(makeAi) : makeAi();
   } catch {
     return fail("AI service not configured, contact an admin. Nothing was charged.", "not_configured");
   }
-  const { data: materials } = await db.from("supporting_materials").select("extracted_text").eq("proposal_id", proposalId).order("created_at");
+  const { data: materials, error: materialsError } = await db.from("supporting_materials").select("extracted_text").eq("proposal_id", proposalId).order("created_at");
+  if (materialsError) return fail("Your supporting notes could not be loaded, so nothing was sent to Claude. Try again in a minute.", "materials_unreadable", { error: materialsError.message });
   const supportingText = (materials ?? []).map((m) => m.extracted_text as string).join("\n\n");
 
   await log.event({
@@ -876,7 +996,9 @@ export async function regenerateSection(
 
   // The proposal may have moved while Claude was writing (for example submitted, or sent). Read it
   // again; write only into a status that may still change (rule 5, E43).
-  const fresh = await loadProposal(db, proposalId);
+  // A database error here must still release the lock and log, not escape as an unexplained crash.
+  const fresh = await loadProposal(db, proposalId).catch(() => undefined);
+  if (fresh === undefined) return fail("The database could not be reached to save the new text. Claude's answer is kept in the log; try again in a minute.", "db_unreachable");
   if (!fresh) return fail("The proposal could not be read again.", "reload_failed");
   const stillAllowed = canRegenerate(actorOf(user), factsOf(fresh));
   if (stillAllowed) return fail(`The proposal changed while Claude was writing (${stillAllowed})`, "status_changed");
@@ -885,16 +1007,12 @@ export async function regenerateSection(
 
   // Write only while we still hold our own lock, and nobody saved a newer version meanwhile.
   const version = section.current_version + 1;
-  const { data: saved, error: saveError } = await db
-    .from("proposal_sections")
-    .update({ content, current_version: version, locked_at: null })
-    .eq("id", sectionId)
-    .eq("current_version", section.current_version)
-    .eq("locked_at", lockedAt)
-    .select("id");
-  if (saveError || !saved || saved.length === 0) {
+  const saved = await claim(() =>
+    db.from("proposal_sections").update({ content, current_version: version, locked_at: null }).eq("id", sectionId).eq("current_version", section.current_version).eq("locked_at", lockedAt).select("id"),
+  );
+  if (saved.kind !== "claimed") {
     // A19: Claude's text is kept in ai_calls.output, so nothing is lost.
-    return fail("The new text could not be saved. Claude's answer is kept in the log; try again.", saveError ? "save_failed" : "version_conflict");
+    return fail("The new text could not be saved. Claude's answer is kept in the log; try again.", saved.kind === "db_error" ? "save_failed" : "version_conflict");
   }
   try {
     await write(() => db.from("section_versions").insert({ section_id: sectionId, version, content, source: "ai_regenerate", instruction, created_by: user.id }).select("id").single());
@@ -920,7 +1038,7 @@ const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 // ---------------------------------------------------------------- submit, approve, request changes
 
 export async function submitForApproval(db: Db, user: CurrentUser, proposalId: string): Promise<Result> {
-  const log = new Log(proposalId, user.id);
+  const log = new Log(proposalId, user.id, db);
   const p = await loadProposal(db, proposalId);
   if (!p) return { ok: false, message: "This proposal does not exist." };
   const sections = await loadSections(db, proposalId);
@@ -965,8 +1083,15 @@ export async function submitForApproval(db: Db, user: CurrentUser, proposalId: s
     await log.event({ type: "submit_refused", status: "info", message: flags.count && !gaps.length ? `${refusal} (${describeFlags(flags.list)})`.slice(0, 1900) : refusal, detail: { gaps, flags: flags.list } });
     return log.result({ ok: false, message: refusal });
   }
-  const { data } = await db.from("proposals").update({ status: "pending_approval" }).eq("id", proposalId).eq("status", "in_review").select("id");
-  if (!data || data.length === 0) return { ok: false, message: "This proposal changed meanwhile. Reload the page." };
+  const submitted = await claim(() => db.from("proposals").update({ status: "pending_approval" }).eq("id", proposalId).eq("status", "in_review").select("id"));
+  if (submitted.kind === "db_error") {
+    await log.event({ type: "submit_failed", status: "error", message: "Submit was not saved: the database could not be reached.", detail: { code: "db_unreachable", error: submitted.error } });
+    return log.result({ ok: false, message: DB_UNREACHABLE, code: "db_unreachable" });
+  }
+  if (submitted.kind === "none") {
+    await log.event({ type: "submit_refused", status: "info", message: "Submit refused: the proposal changed status meanwhile." });
+    return log.result({ ok: false, message: "This proposal changed meanwhile. Reload the page." });
+  }
   await log.event({ type: "submitted", status: "success", message: `${user.fullName} submitted the proposal for approval.` });
   return log.result({ ok: true, message: "Submitted" });
 }
@@ -976,7 +1101,7 @@ export async function submitForApproval(db: Db, user: CurrentUser, proposalId: s
  * changed after the page loaded, approval is refused, so nobody signs off text they did not read.
  */
 export async function approveProposal(db: Db, user: CurrentUser, proposalId: string, reviewedFingerprint: string | null = null): Promise<Result> {
-  const log = new Log(proposalId, user.id);
+  const log = new Log(proposalId, user.id, db);
   const p = await loadProposal(db, proposalId);
   if (!p) return { ok: false, message: "This proposal does not exist." };
   const refusal = canApprove(actorOf(user), factsOf(p));
@@ -1007,23 +1132,28 @@ export async function approveProposal(db: Db, user: CurrentUser, proposalId: str
     return log.result({ ok: false, message: "The proposal changed after you opened it. Reload the page and review the latest text before approving." });
   }
   // The lock (A9): only a proposal still waiting can be approved. The database also refuses self-approval (A2).
-  const { data, error } = await db
-    .from("proposals")
-    .update({ status: "approved", approved_by: user.id, approved_at: new Date().toISOString(), approved_fingerprint: fingerprint })
-    .eq("id", proposalId)
-    .eq("status", "pending_approval")
-    .select("id");
-  if (error) {
-    await log.event({ type: "approve_failed", status: "error", message: "Approval could not be saved.", detail: { error: error.message } });
-    return log.result({ ok: false, message: "Approval could not be saved. Reload and try again." });
+  // TEST MODE "approval" (PRD test 7): the approval write fails as if the database refused it.
+  const forced = await takeFlag(db, "approval", { proposalId, actorId: user.id });
+  const approved = forced
+    ? ({ kind: "db_error", error: new TestModeFailure("approval", "TEST MODE: the database refused the approval.", { status: 503 }) } as const)
+    : await claim(() =>
+        db.from("proposals").update({ status: "approved", approved_by: user.id, approved_at: new Date().toISOString(), approved_fingerprint: fingerprint }).eq("id", proposalId).eq("status", "pending_approval").select("id"),
+      );
+  if (approved.kind === "db_error") {
+    const message = "Approval was not saved, so nothing can be sent yet. The proposal is still waiting for approval. Try again in a minute.";
+    await log.event({ type: "approve_failed", status: "error", message, detail: { code: "db_unreachable", error: approved.error, test_mode: forced } });
+    return log.result({ ok: false, message, code: "db_unreachable" });
   }
-  if (!data || data.length === 0) return { ok: false, message: "This proposal is no longer waiting for approval. Reload the page." };
+  if (approved.kind === "none") {
+    await log.event({ type: "approve_refused", status: "info", message: "Approval refused: the proposal was no longer waiting for approval." });
+    return log.result({ ok: false, message: "This proposal is no longer waiting for approval. Reload the page." });
+  }
   await log.event({ type: "approved", status: "success", message: `${user.fullName} approved the proposal.`, detail: { fingerprint: fingerprint.slice(0, 12) } });
   return log.result({ ok: true, message: "Approved" });
 }
 
 export async function requestChanges(db: Db, user: CurrentUser, proposalId: string, rawComment: string): Promise<Result> {
-  const log = new Log(proposalId, user.id);
+  const log = new Log(proposalId, user.id, db);
   const comment = rawComment.trim();
   // A quick reason on its own ("Pricing needs a change:") does not say what to fix (same rule as the dialog).
   if (!commentHasSubstance(comment)) return { ok: false, message: "Write what needs to change, so the salesperson knows what to fix.", code: "comment_required" };
@@ -1035,12 +1165,25 @@ export async function requestChanges(db: Db, user: CurrentUser, proposalId: stri
     await log.event({ type: "request_changes_refused", status: "info", message: refusal });
     return log.result({ ok: false, message: refusal });
   }
-  const { data } = await db.from("proposals").update({ status: "in_review" }).eq("id", proposalId).eq("status", "pending_approval").select("id");
-  if (!data || data.length === 0) return { ok: false, message: "This proposal is no longer waiting for approval. Reload the page." };
+  // The comment is saved FIRST: before Phase 4a the status moved and a failed comment save was still
+  // reported as success, so the salesperson got the proposal back with no idea what to fix.
+  let commentId: string;
   try {
-    await write(() => db.from("approval_comments").insert({ proposal_id: proposalId, author_id: user.id, body: comment }).select("id").single());
+    const row = await write(() => db.from("approval_comments").insert({ proposal_id: proposalId, author_id: user.id, body: comment }).select("id").single());
+    commentId = (row as { id: string }).id;
   } catch (err) {
-    await log.event({ type: "comment_save_failed", status: "error", message: "Changes were requested but the comment could not be saved.", detail: { error: err } });
+    await log.event({ type: "request_changes_failed", status: "error", message: "Changes were not requested: the comment could not be saved.", detail: { code: "db_unreachable", error: err } });
+    return log.result({ ok: false, message: "Your comment could not be saved, so nothing changed. Copy it, then try again in a minute.", code: "db_unreachable" });
+  }
+  const moved = await claim(() => db.from("proposals").update({ status: "in_review" }).eq("id", proposalId).eq("status", "pending_approval").select("id"));
+  if (moved.kind !== "claimed") {
+    // Take the comment back out, so it does not sit on a proposal that never went back to review.
+    await mustWrite("orphan comment removal", () => db.from("approval_comments").delete().eq("id", commentId).select("id"));
+    if (moved.kind === "db_error") {
+      await log.event({ type: "request_changes_failed", status: "error", message: "Changes were not requested: the database could not be reached.", detail: { code: "db_unreachable", error: moved.error } });
+      return log.result({ ok: false, message: "The database could not be reached, so nothing changed. Copy your comment, then try again in a minute.", code: "db_unreachable" });
+    }
+    return { ok: false, message: "This proposal is no longer waiting for approval. Reload the page." };
   }
   await log.event({ type: "changes_requested", status: "success", message: `${user.fullName} requested changes: "${comment.slice(0, 300)}"`, detail: { comment } });
   return log.result({ ok: true, message: "Changes requested" });
@@ -1048,14 +1191,18 @@ export async function requestChanges(db: Db, user: CurrentUser, proposalId: stri
 
 // ---------------------------------------------------------------- send
 
-/** The owning salesperson's login email, so the client's reply reaches a person. Missing is not an error. */
-async function ownerEmail(db: Db, userId: string): Promise<string | undefined> {
+/**
+ * The owning salesperson's login email, so the client's reply reaches a person. If Auth cannot be
+ * reached the email still goes, with replies to the shared inbox, and that is logged (Phase 4a).
+ */
+async function ownerEmail(db: Db, userId: string): Promise<{ email?: string; problem?: string }> {
   try {
-    const { data } = await db.auth.admin.getUserById(userId);
+    const { data, error } = await db.auth.admin.getUserById(userId);
+    if (error) return { problem: error.message ?? "lookup failed" };
     const email = data?.user?.email;
-    return email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : undefined;
-  } catch {
-    return undefined;
+    return email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? { email } : { problem: "no valid email on the account" };
+  } catch (err) {
+    return { problem: err instanceof Error ? err.message : "lookup failed" };
   }
 }
 
@@ -1065,7 +1212,7 @@ export async function sendToClient(
   proposalId: string,
   options: { appBaseUrl: string; confirmedNotSent?: boolean },
 ): Promise<Result> {
-  const log = new Log(proposalId, user.id);
+  const log = new Log(proposalId, user.id, db);
   const p = await loadProposal(db, proposalId);
   if (!p) return { ok: false, message: "This proposal does not exist." };
 
@@ -1077,6 +1224,15 @@ export async function sendToClient(
   // E22: never before approval. The server checks, not just the button.
   const refusal = canSend(actorOf(user), factsOf(p));
   if (refusal) return refuse(refusal);
+
+  // Checked before the claim, the PDF and the delivery row, so a missing setting leaves nothing half-done.
+  const mailConfig = mailSettings();
+  if (!mailConfig.configured) {
+    const message = "Email is not configured on the server (GMAIL_USER or GMAIL_APP_PASSWORD), contact an admin. Nothing was sent.";
+    await log.event({ type: "send_not_configured", status: "error", message, detail: { code: "not_configured" } });
+    return log.result({ ok: false, message, code: "not_configured" });
+  }
+  const recipient = mailConfig.override ?? p.client_email;
 
   const sections = await loadSections(db, proposalId);
   const fingerprint = contentFingerprint(sections);
@@ -1110,14 +1266,14 @@ export async function sendToClient(
 
   const token = p.share_token ?? randomBytes(32).toString("base64url");
   // The lock (A9, E30): only one request can move the proposal into "sending".
-  const { data: claimed } = await db
-    .from("proposals")
-    .update({ status: "sending", share_token: token, last_error: null })
-    .eq("id", proposalId)
-    .in("status", ["approved", "send_failed"])
-    .eq("approved_fingerprint", fingerprint)
-    .select("id");
-  if (!claimed || claimed.length === 0) {
+  const claimed = await claim(() =>
+    db.from("proposals").update({ status: "sending", share_token: token, last_error: null }).eq("id", proposalId).in("status", ["approved", "send_failed"]).eq("approved_fingerprint", fingerprint).select("id"),
+  );
+  if (claimed.kind === "db_error") {
+    await log.event({ type: "send_failed_to_start", status: "error", message: "Send did not start: the database could not be reached. Nothing was sent.", detail: { code: "db_unreachable", error: claimed.error } });
+    return log.result({ ok: false, message: "The database could not be reached, so nothing was sent. Try again in a minute.", code: "db_unreachable" });
+  }
+  if (claimed.kind === "none") {
     await log.event({ type: "send_refused", status: "info", message: "Send was clicked while this proposal was already being sent." });
     return log.result({ ok: false, message: "This proposal is already being sent. Wait a moment and reload." });
   }
@@ -1134,18 +1290,21 @@ export async function sendToClient(
     );
     deliveryId = (row as { id: string }).id;
   } catch (err) {
-    await db.from("proposals").update({ status: "send_failed", last_error: "Could not record the delivery. Nothing was sent." }).eq("id", proposalId).eq("status", "sending");
+    await mustWrite("send_failed after delivery insert", () =>
+      db.from("proposals").update({ status: "send_failed", last_error: "Could not record the delivery. Nothing was sent." }).eq("id", proposalId).eq("status", "sending").select("id"),
+    );
     await log.event({ type: "send_failed", status: "error", message: "Could not record the delivery, so nothing was sent.", detail: { error: err } });
     return log.result({ ok: false, message: "Nothing was sent: the delivery record could not be saved. Click Retry." });
   }
   await log.event({ type: "send_started", status: "info", message: `${user.fullName} started sending (attempt ${attempt}).`, detail: { attempt } });
 
   const failSend = async (outcome: "failed" | "uncertain", code: string, message: string, type: string) => {
-    const { error: deliveryError } = await db.from("deliveries").update({ status: outcome, error_code: code }).eq("id", deliveryId);
-    if (deliveryError) {
-      await log.event({ type: "delivery_update_failed", status: "error", message: `The delivery record could not be marked ${outcome}.`, detail: { error: deliveryError.message } });
+    const deliveryMarked = await mustWrite(`delivery ${outcome}`, () => db.from("deliveries").update({ status: outcome, error_code: code }).eq("id", deliveryId).select("id"));
+    if (!deliveryMarked) {
+      await log.event({ type: "delivery_update_failed", status: "error", message: `The delivery record could not be marked ${outcome}.` });
     }
-    await db.from("proposals").update({ status: "send_failed", last_error: message }).eq("id", proposalId).eq("status", "sending");
+    // If this write also fails the proposal stays in "sending"; the stuck check moves it to send_failed.
+    await mustWrite("send_failed", () => db.from("proposals").update({ status: "send_failed", last_error: message }).eq("id", proposalId).eq("status", "sending").select("id"));
     await log.event({ type, status: "error", message, detail: { code, outcome, attempt } });
     return log.result<undefined>({ ok: false, message, code });
   };
@@ -1154,6 +1313,8 @@ export async function sendToClient(
   const byKey = Object.fromEntries(sections.map((s) => [s.key, s.content])) as Record<SectionKey, string>;
   let pdf: Buffer;
   try {
+    // TEST MODE "pdf" (E28, PRD test 7): the renderer fails before any email is attempted.
+    if (await takeFlag(db, "pdf", { proposalId, actorId: user.id })) throw new TestModeFailure("pdf", "TEST MODE: the PDF renderer failed.");
     pdf = await renderProposalPdf({
       clientName: p.client_name,
       companyName: p.company_name,
@@ -1171,10 +1332,23 @@ export async function sendToClient(
   // 2. The email (template from the brief, R7).
   const link = `${options.appBaseUrl.replace(/\/+$/, "")}/p/${token}`;
   const emailInput = { clientName: p.client_name, companyName: p.company_name, salespersonName: p.salesperson_name, proposalLink: link };
-  const replyTo = await ownerEmail(db, p.created_by);
-  const mail = await sendMail({
-    to: p.client_email,
-    replyTo,
+  const owner = await ownerEmail(db, p.created_by);
+  if (owner.problem) {
+    await log.event({ type: "reply_to_missing", status: "error", message: "The salesperson's email could not be looked up, so client replies will go to the shared koyaops inbox.", detail: { problem: owner.problem } });
+  }
+  if (mailConfig.override) {
+    await log.event({ type: "test_inbox_used", status: "info", message: `Test inbox is on: this email goes to ${mailConfig.override}, not ${p.client_email}.`, detail: { to: mailConfig.override, typed_address: p.client_email } });
+  }
+  // TEST MODE "smtp" (PRD test 7) and "smtp_uncertain" (E39): the same result shapes the real mailer
+  // returns, without contacting Gmail, so the real failure path runs and no email is sent.
+  const forcedMail: MailResult | null = (await takeFlag(db, "smtp", { proposalId, actorId: user.id }))
+    ? { ok: false, outcome: "failed", code: "test_mode_refused", attempts: 1, message: "TEST MODE: the email server refused the message before sending. Nothing was sent. Retry is safe." }
+    : (await takeFlag(db, "smtp_uncertain", { proposalId, actorId: user.id }))
+      ? { ok: false, outcome: "uncertain", code: "test_mode_timeout", attempts: 1, message: "TEST MODE: the email server stopped responding while sending. The email may have been sent: check the koyaops Sent folder before retrying." }
+      : null;
+  const mail = forcedMail ?? await sendMail({
+    to: recipient,
+    replyTo: owner.email,
     subject: clientEmailSubject(emailInput),
     text: clientEmailText(emailInput),
     html: clientEmailHtml(emailInput),
@@ -1187,28 +1361,27 @@ export async function sendToClient(
   // 3. Mark sent. The partial unique index allows one sent delivery per approved version.
   const now = new Date();
   const expires = new Date(now.getTime() + LINK_LIFETIME_DAYS * 24 * 60 * 60 * 1000);
-  const { error: deliverySentError } = await db.from("deliveries").update({ status: "sent", smtp_message_id: mail.messageId }).eq("id", deliveryId);
-  if (deliverySentError) {
+  const deliverySent = await mustWrite("delivery sent", () => db.from("deliveries").update({ status: "sent", smtp_message_id: mail.messageId }).eq("id", deliveryId).select("id"));
+  if (!deliverySent) {
     // The email went out. The proposal status below still guards against a second send; this is for the log.
-    await log.event({ type: "delivery_update_failed", status: "error", message: "The email was sent but its delivery record could not be marked sent.", detail: { error: deliverySentError.message } });
+    await log.event({ type: "delivery_update_failed", status: "error", message: "The email was sent but its delivery record could not be marked sent." });
   }
-  const { data: sent, error: sentError } = await db
-    .from("proposals")
-    .update({ status: "sent", sent_at: now.toISOString(), expires_at: expires.toISOString(), last_error: null })
-    .eq("id", proposalId)
-    .eq("status", "sending")
-    .select("id");
+  const sent = await claim(() =>
+    db.from("proposals").update({ status: "sent", sent_at: now.toISOString(), expires_at: expires.toISOString(), last_error: null }).eq("id", proposalId).eq("status", "sending").select("id"),
+  );
+  const replyNote = owner.problem ? " Client replies will go to the shared koyaops inbox." : "";
   await log.event({
     type: "email_sent",
     status: "success",
-    message: `Emailed to ${p.client_email} with the PDF attached (attempt ${attempt}). Link expires ${formatCallDate(expires.toISOString().slice(0, 10))}.`,
-    detail: { to: p.client_email, message_id: mail.messageId, smtp_attempts: mail.attempts, expires_at: expires.toISOString() },
+    message: `Emailed to ${recipient}${mailConfig.override ? ` (test inbox; typed address ${p.client_email})` : ""} with the PDF attached (attempt ${attempt}). Link expires ${formatCallDate(expires.toISOString().slice(0, 10))}.${replyNote}`,
+    detail: { to: recipient, typed_address: p.client_email, test_inbox: Boolean(mailConfig.override), message_id: mail.messageId, smtp_attempts: mail.attempts, expires_at: expires.toISOString() },
   });
-  if (sentError || !sent || sent.length === 0) {
-    await log.event({ type: "status_update_failed", status: "error", message: "The email was sent but the status could not be set to sent.", detail: { error: sentError?.message } });
+  if (sent.kind !== "claimed") {
+    // The stuck check sees the "sent" delivery and finishes the move to sent.
+    await log.event({ type: "status_update_failed", status: "error", message: "The email was sent but the status could not be set to sent.", detail: { error: sent.kind === "db_error" ? sent.error : "status changed" } });
     return log.result({ ok: true, message: "Sent, but the status could not be updated. Reload the page; do not send again." });
   }
-  return log.result({ ok: true, message: "Sent" });
+  return log.result({ ok: true, message: mailConfig.override ? `Sent to the test inbox (${mailConfig.override}).${replyNote}` : `Sent${replyNote ? `.${replyNote}` : ""}` });
 }
 
 // ---------------------------------------------------------------- client link (A12, A25, E33, E45)
@@ -1216,7 +1389,7 @@ export async function sendToClient(
 export type LinkOp = "revoke" | "restore" | "extend";
 
 export async function manageClientLink(db: Db, user: CurrentUser, proposalId: string, op: LinkOp): Promise<Result> {
-  const log = new Log(proposalId, user.id);
+  const log = new Log(proposalId, user.id, db);
   const p = await loadProposal(db, proposalId);
   if (!p) return { ok: false, message: "This proposal does not exist." };
   const refusal = canManageLink(actorOf(user), factsOf(p));
@@ -1267,7 +1440,7 @@ export type TermInput = { id: string | null; label: string; body: string; positi
 
 /** Admins only. Terms are offered on the intake and count as inputs for the fact check. */
 export async function saveStandardTerm(db: Db, user: CurrentUser, input: TermInput): Promise<Result> {
-  const log = new Log(null, user.id);
+  const log = new Log(null, user.id, db);
   if (!user.isAdmin) {
     await log.event({ type: "terms_refused", status: "info", message: `${user.fullName} tried to change the standard terms without admin rights.` });
     return log.result({ ok: false, message: "Only an admin can change the standard terms." });

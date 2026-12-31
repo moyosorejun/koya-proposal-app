@@ -81,6 +81,8 @@ export const aiSchema = z.object({
 export const mailSchema = z.object({
   GMAIL_USER: z.email(),
   GMAIL_APP_PASSWORD: required,
+  // Phase 4a (D56): while set, every client email goes to this inbox instead of the typed address.
+  CLIENT_EMAIL_OVERRIDE: z.email().optional(),
 });
 
 export const appSchema = z.object({

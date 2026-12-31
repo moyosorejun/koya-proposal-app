@@ -80,7 +80,7 @@ const isRetryable = (error: unknown) =>
 
 export async function logEvent(
   input: EventInput,
-  options: { client?: EventWriter; retry?: Pick<RetryOptions, "sleep" | "baseDelayMs"> } = {},
+  options: { client?: EventWriter; retry?: Pick<RetryOptions, "sleep" | "baseDelayMs">; forceFailure?: string } = {},
 ): Promise<LogResult> {
   let client: EventWriter;
   try {
@@ -97,6 +97,9 @@ export async function logEvent(
     message: cleanMessage(input.message),
     detail: redactDetail(input.detail ?? {}),
   };
+
+  // TEST MODE "logging" (E34, PRD test 7): this one write fails, and the real failure path below runs.
+  if (options.forceFailure) return reportFailure(input, new Error(options.forceFailure), client);
 
   try {
     await withRetry(
@@ -122,7 +125,8 @@ async function reportFailure(input: EventInput, error: unknown, client: EventWri
     try {
       await client
         .from("proposals")
-        .update({ last_error: cleanMessage(`Logging failed for "${input.type}": ${reason}`) })
+        // Its own column (fifth migration): last_error keeps the real reason a step failed, which the page shows.
+        .update({ last_logging_error: cleanMessage(`Logging failed for "${input.type}": ${reason}`) })
         .eq("id", input.proposalId);
     } catch {
       // Already reported on the console above. Nothing more we can do here.

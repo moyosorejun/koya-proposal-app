@@ -90,3 +90,23 @@ describe("isRetryableHttp", () => {
     expect(isRetryableHttp(new Error("plain"))).toBe(false);
   });
 });
+
+describe("Phase 4a: network drops and time budgets", () => {
+  it("retries status 0 (no answer at all)", () => {
+    expect(isRetryableHttp({ status: 0 })).toBe(true);
+  });
+
+  it("stops retrying when the next wait would pass the deadline, with the real error", async () => {
+    let t = 0;
+    let calls = 0;
+    const p = withRetry(
+      async () => {
+        calls++;
+        throw Object.assign(new Error("busy"), { status: 503 });
+      },
+      { baseDelayMs: 1000, random: () => 0, now: () => t, deadlineAt: 1500, sleep: async (ms) => void (t += ms) },
+    );
+    await expect(p).rejects.toMatchObject({ attempts: 2, retryable: true });
+    expect(calls).toBe(2);
+  });
+});

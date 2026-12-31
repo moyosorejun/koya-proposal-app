@@ -3,32 +3,46 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/events", () => ({ logEvent: vi.fn(async () => ({ logged: true })) }));
-vi.mock("@/lib/email/send", () => ({ sendMail: vi.fn(async () => ({ ok: true, messageId: "<m1>", attempts: 1 })) }));
+vi.mock("@/lib/email/send", () => ({
+  sendMail: vi.fn(async () => ({ ok: true, messageId: "<m1>", attempts: 1 })),
+  mailSettings: vi.fn(() => ({ configured: true, override: null })),
+}));
 vi.mock("@/lib/pdf/proposal-pdf", () => ({ renderProposalPdf: vi.fn(async () => Buffer.from("pdf")), pdfFilename: () => "p.pdf" }));
 
 import type { CurrentUser } from "@/lib/auth";
-import { sendMail } from "@/lib/email/send";
+import { mailSettings, sendMail } from "@/lib/email/send";
+import { logEvent } from "@/lib/events";
+import { renderProposalPdf } from "@/lib/pdf/proposal-pdf";
 import { loadClientView } from "./client-view";
 import { contentFingerprint } from "./fingerprint";
 import { SECTION_KEYS } from "./sections";
-import { answerGap, approveProposal, createProposal, fillIntakeFromDocument, dismissFactFlag, editSection, extendedExpiry, manageClientLink, regenerateSection, restoreVersion, sendToClient, submitForApproval, type Db } from "./service";
+import { DB_UNREACHABLE, generateDraft, recoverDraft, requestChanges, answerGap, approveProposal, createProposal, fillIntakeFromDocument, dismissFactFlag, editSection, extendedExpiry, manageClientLink, regenerateSection, restoreVersion, sendToClient, submitForApproval, type Db } from "./service";
 
 type Call = { table: string; op: "select" | "update" | "insert" | "delete"; values?: Record<string, unknown>; filters: Array<[string, string, unknown]> };
-type Reply = { data?: unknown; error?: { message: string } | null; count?: number };
+type Reply = { data?: unknown; error?: { message: string } | null; count?: number; status?: number };
 
-/** A chainable stand-in for the Supabase query builder. `answer` decides each query's result. */
-function fakeDb(answer: (c: Call) => Reply) {
+/**
+ * A chainable stand-in for the Supabase query builder. `answer` decides each query's result.
+ * TEST MODE flags are never armed unless a test names the kinds in `armed`: a generic "every update
+ * returns a row" answer must not fire a forced failure by accident.
+ */
+function fakeDb(answer: (c: Call) => Reply, armed: string[] = []) {
   const calls: Call[] = [];
+  /** TEST MODE flag lookups, kept apart so "made no update" checks still mean the proposal's data. */
+  const flagCalls: Call[] = [];
   const from = (table: string) => {
     const call: Call = { table, op: "select", filters: [] };
     let recorded = false;
     const settle = () => {
       if (!recorded) {
-        calls.push(call);
+        (table === "test_mode_flags" ? flagCalls : calls).push(call);
         recorded = true;
       }
-      const r = answer(call);
-      return { data: r.data ?? null, error: r.error ?? null, count: r.count ?? null, status: r.error ? 500 : 200 };
+      const r =
+        call.table === "test_mode_flags"
+          ? { data: call.filters.some(([f, col, val]) => f === "eq" && col === "failure_kind" && armed.includes(String(val))) ? [{ id: "flag" }] : [] }
+          : answer(call);
+      return { data: r.data ?? null, error: r.error ?? null, count: r.count ?? null, status: r.status ?? (r.error ? 500 : 200) };
     };
     const builder: Record<string, unknown> = {};
     const chain = (name: string, fn?: (...a: unknown[]) => void) => {
@@ -57,7 +71,7 @@ function fakeDb(answer: (c: Call) => Reply) {
     builder.then = (ok: (v: unknown) => unknown, bad: (e: unknown) => unknown) => Promise.resolve(settle()).then(ok, bad);
     return builder;
   };
-  return { db: { from, rpc: vi.fn() } as unknown as Db, calls };
+  return { db: { from, rpc: vi.fn() } as unknown as Db, calls, flagCalls };
 }
 
 const owner: CurrentUser = { id: "s1", email: "s@x.test", fullName: "Jordan Ellis", role: "salesperson", isAdmin: false };
@@ -620,5 +634,296 @@ describe("two people editing the same section (E20)", () => {
     expect(r.ok).toBe(false);
     expect(r.message).toMatch(/Someone else changed this section/);
     expect(calls.some((c) => c.table === "section_versions" && c.op === "insert")).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------- Phase 4a: every source has a failure path
+
+const events = () => vi.mocked(logEvent).mock.calls.map((c) => c[0]);
+const eventTypes = () => events().map((e) => e.type);
+/** A database error that is not retried, so these tests do not wait on backoff. */
+const DOWN: Reply = { error: { message: "connection refused" }, status: 400 };
+
+const GENERATION = {
+  sections: Object.fromEntries(SECTION_KEYS.map((k) => [k, `Draft text for ${k}.`])),
+  gaps: [],
+  used_supporting_material: [],
+};
+const generationReply = {
+  content: [{ type: "text", text: JSON.stringify(GENERATION) }],
+  stop_reason: "end_turn",
+  usage: { input_tokens: 1000, output_tokens: 2000 },
+};
+const claudeOk = () => {
+  const create = vi.fn(async () => generationReply);
+  return { make: () => ({ client: { messages: { create } } as never, model: "claude-sonnet-5-6" }), create };
+};
+
+describe("a database outage is reported as an outage, not as a conflict (row 3)", () => {
+  it("submit: says the database could not be reached, and logs submit_failed", async () => {
+    const { db } = fakeDb((c) => {
+      if (c.table === "proposals" && c.op === "update") return DOWN;
+      if (c.table === "proposals") return { data: proposal({ status: "in_review" }) };
+      if (c.table === "proposal_sections") return { data: sections };
+      if (c.table === "approval_comments") return { data: null };
+      if (c.table === "standard_terms" || c.table === "fact_check_flags" || c.table === "supporting_materials") return { data: [] };
+      return {};
+    });
+    const r = await submitForApproval(db, owner, "p1");
+    expect(r.ok).toBe(false);
+    expect(r.message).toBe(DB_UNREACHABLE);
+    expect(r.message).not.toMatch(/changed meanwhile/);
+    expect(eventTypes()).toContain("submit_failed");
+  });
+
+  it("retries a claim that failed with a server error before giving up", async () => {
+    const { db, calls } = fakeDb((c) => {
+      if (c.table === "proposals" && c.op === "update") return { error: { message: "503" }, status: 503 };
+      if (c.table === "proposals") return { data: proposal({ status: "draft" }) };
+      return {};
+    });
+    const r = await generateDraft(db, owner, "p1", claudeOk().make);
+    expect(r.message).toBe(DB_UNREACHABLE);
+    expect(calls.filter((c) => c.table === "proposals" && c.op === "update")).toHaveLength(3);
+    expect(eventTypes()).toContain("generate_failed_to_start");
+  }, 10_000);
+
+  it("send: says nothing was sent because the database could not be reached, not 'already being sent'", async () => {
+    const { db } = fakeDb((c) => {
+      if (c.table === "proposals" && c.op === "update") return DOWN;
+      if (c.table === "proposals") return { data: proposal({ status: "approved", approved_fingerprint: FP }) };
+      if (c.table === "proposal_sections") return { data: sections };
+      if (c.table === "deliveries") return { data: [] };
+      return {};
+    });
+    const r = await sendToClient(db, owner, "p1", { appBaseUrl: "https://x.test" });
+    expect(r.message).toMatch(/database could not be reached, so nothing was sent/);
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it("edit: keeps the text in the box and names the database", async () => {
+    const { db } = fakeDb((c) => {
+      if (c.table === "proposal_sections" && c.op === "update") return DOWN;
+      if (c.table === "proposals") return { data: proposal({ status: "in_review" }) };
+      if (c.table === "proposal_sections") return { data: sections };
+      return {};
+    });
+    const r = await editSection(db, owner, "p1", "sec-0", "New words.", 1);
+    expect(r.message).toMatch(/database could not be reached.*still in the box/);
+    expect(eventTypes()).toContain("edit_failed");
+  });
+});
+
+describe("approval failure (PRD test 7, row 7)", () => {
+  it("TEST MODE approval: nothing is approved, the proposal still waits, and it is logged", async () => {
+    const { db, calls } = fakeDb(
+      (c) => (c.table === "proposals" && c.op === "select" ? { data: proposal() } : c.table === "proposal_sections" ? { data: sections } : c.op === "update" ? { data: [{ id: "x" }] } : { data: [] }),
+      ["approval"],
+    );
+    const r = await approveProposal(db, approver, "p1", FP);
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/Approval was not saved, so nothing can be sent yet/);
+    expect(calls.some((c) => c.table === "proposals" && c.op === "update")).toBe(false);
+    expect(events().find((e) => e.type === "approve_failed")?.detail).toMatchObject({ test_mode: true });
+  });
+});
+
+describe("request changes never loses the approver's comment (row 3)", () => {
+  it("saves the comment first; if that fails nothing changes", async () => {
+    const { db, calls } = fakeDb((c) => {
+      if (c.table === "approval_comments" && c.op === "insert") return DOWN;
+      if (c.table === "proposals" && c.op === "select") return { data: proposal() };
+      return { data: [{ id: "x" }] };
+    });
+    const r = await requestChanges(db, approver, "p1", "The pricing section needs the real fee.");
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/comment could not be saved, so nothing changed/);
+    expect(calls.some((c) => c.table === "proposals" && c.op === "update")).toBe(false);
+  });
+
+  it("takes the comment back out if the status could not move", async () => {
+    const { db, calls } = fakeDb((c) => {
+      if (c.table === "approval_comments" && c.op === "insert") return { data: { id: "c1" } };
+      if (c.table === "proposals" && c.op === "update") return DOWN;
+      if (c.table === "proposals") return { data: proposal() };
+      return { data: [{ id: "x" }] };
+    });
+    const r = await requestChanges(db, approver, "p1", "The pricing section needs the real fee.");
+    expect(r.ok).toBe(false);
+    expect(calls.some((c) => c.table === "approval_comments" && c.op === "delete" && c.filters.some(([, col, v]) => col === "id" && v === "c1"))).toBe(true);
+  });
+});
+
+describe("generation: Claude down, notes unreadable, save failed, stuck (rows 1, 4, 13)", () => {
+  const draftWorld = (over: (c: Call) => Reply | undefined = () => undefined, armed: string[] = []) =>
+    fakeDb((c) => {
+      const o = over(c);
+      if (o) return o;
+      if (c.table === "proposals" && c.op === "select") return { data: proposal({ status: "draft", intake: {} }) };
+      if (c.op === "update" || c.op === "insert") return { data: c.table === "proposals" ? [{ id: "p1" }] : { id: "row" } };
+      if (c.table === "proposal_sections") return { data: [] };
+      return { data: [] };
+    }, armed);
+
+  it("TEST MODE ai_generate: Claude is never called, the proposal ends generation_failed with Retry", async () => {
+    const claude = claudeOk();
+    const { db, calls } = draftWorld(undefined, ["ai_generate"]);
+    const r = await generateDraft(db, owner, "p1", claude.make);
+    expect(r.ok).toBe(false);
+    expect(claude.create).not.toHaveBeenCalled();
+    expect(calls.find((c) => c.table === "proposals" && c.values?.status === "generation_failed")).toBeTruthy();
+    expect(calls.filter((c) => c.table === "ai_calls" && c.op === "insert").every((c) => c.values?.cost_usd === 0)).toBe(true);
+    expect(eventTypes()).toContain("generation_failed");
+  }, 10_000);
+
+  it("fails before calling Claude when the supporting notes cannot be read", async () => {
+    const claude = claudeOk();
+    const { db } = draftWorld((c) => (c.table === "supporting_materials" ? DOWN : undefined));
+    const r = await generateDraft(db, owner, "p1", claude.make);
+    expect(r.message).toMatch(/supporting notes could not be loaded, so nothing was sent to Claude/);
+    expect(claude.create).not.toHaveBeenCalled();
+  });
+
+  it("TEST MODE db_save: the draft is written but not saved, and the message offers Recover draft", async () => {
+    const { db, calls } = draftWorld(undefined, ["db_save"]);
+    const r = await generateDraft(db, owner, "p1", claudeOk().make);
+    expect((r as { code?: string }).code).toBe("save_failed");
+    expect(r.message).toMatch(/Recover draft/);
+    expect(calls.some((c) => c.table === "proposal_sections" && c.op !== "select")).toBe(false);
+    // Claude's answer is kept for the recovery.
+    expect(calls.find((c) => c.table === "ai_calls" && c.op === "insert")?.values?.output).toBe(JSON.stringify(GENERATION));
+  });
+
+  it("TEST MODE stuck: stops after the claim, back-dating the status clock past the 10-minute limit", async () => {
+    const claude = claudeOk();
+    const { db, calls } = draftWorld(undefined, ["stuck"]);
+    const r = await generateDraft(db, owner, "p1", claude.make);
+    expect((r as { code?: string }).code).toBe("test_stuck");
+    expect(claude.create).not.toHaveBeenCalled();
+    const backdate = calls.find((c) => c.table === "proposals" && c.values && "status_changed_at" in c.values)!;
+    expect(Date.now() - Date.parse(String(backdate.values!.status_changed_at))).toBeGreaterThan(10 * 60 * 1000);
+  });
+});
+
+describe("Recover draft (A19, E40)", () => {
+  const recoverWorld = (failureCode: string | null, call: { status: string; output: string | null } | null) =>
+    fakeDb((c) => {
+      if (c.table === "proposals" && c.op === "select") return { data: proposal({ status: "generation_failed" }) };
+      if (c.table === "proposal_events") return { data: failureCode ? { detail: { code: failureCode } } : null };
+      if (c.table === "ai_calls") return { data: call };
+      if (c.op === "update" || c.op === "insert") return { data: c.table === "proposals" ? [{ id: "p1" }] : { id: "row" } };
+      return { data: [] };
+    });
+
+  it("rebuilds the sections from the kept answer, with no Claude call, and ends in review", async () => {
+    const { db, calls } = recoverWorld("save_failed", { status: "success", output: JSON.stringify(GENERATION) });
+    const r = await recoverDraft(db, owner, "p1");
+    expect(r.ok).toBe(true);
+    expect(calls.filter((c) => c.table === "proposal_sections" && c.op === "insert")).toHaveLength(SECTION_KEYS.length);
+    expect(calls.filter((c) => c.table === "proposals" && c.op === "update").map((c) => c.values?.status)).toEqual(["generating", "in_review"]);
+    expect(calls.some((c) => c.table === "ai_calls" && c.op === "insert")).toBe(false);
+    expect(eventTypes()).toContain("draft_recovered");
+  });
+
+  it("refuses when the last failure was not a save failure (Claude never finished)", async () => {
+    const { db, calls } = recoverWorld("upstream_unavailable", { status: "success", output: JSON.stringify(GENERATION) });
+    const r = await recoverDraft(db, owner, "p1");
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/no kept draft/);
+    expect(calls.some((c) => c.op === "update" && c.table === "proposals")).toBe(false);
+  });
+
+  it("refuses when the kept answer is unusable", async () => {
+    const { db } = recoverWorld("save_failed", { status: "error", output: null });
+    expect((await recoverDraft(db, owner, "p1")).ok).toBe(false);
+  });
+});
+
+describe("send: email and PDF failures, test inbox, reply-to (rows 8, 9)", () => {
+  const sendWorld = (armed: string[] = []) =>
+    fakeDb((c) => {
+      if (c.table === "proposals" && c.op === "update") return { data: [{ id: "p1" }] };
+      if (c.table === "proposals") return { data: proposal({ status: "approved", approved_fingerprint: FP }) };
+      if (c.table === "proposal_sections") return { data: sections };
+      if (c.table === "deliveries" && c.op === "insert") return { data: { id: "d1" } };
+      if (c.table === "deliveries" && c.op === "update") return { data: [{ id: "d1" }] };
+      if (c.table === "deliveries") return { data: [] };
+      return {};
+    }, armed);
+  const withOwner = <T extends { db: Db }>(w: T, lookup: () => Promise<unknown>) => {
+    (w.db as unknown as { auth: unknown }).auth = { admin: { getUserById: lookup } };
+    return w;
+  };
+
+  it("refuses before claiming anything when email is not configured", async () => {
+    vi.mocked(mailSettings).mockReturnValueOnce({ configured: false, override: null });
+    const { db, calls } = sendWorld();
+    const r = await sendToClient(db, owner, "p1", { appBaseUrl: "https://x.test" });
+    expect(r.message).toMatch(/Email is not configured/);
+    expect(calls.some((c) => c.op !== "select")).toBe(false);
+  });
+
+  it("TEST MODE smtp: nothing is emailed, delivery failed, proposal send_failed (Retry is safe)", async () => {
+    const { db, calls } = sendWorld(["smtp"]);
+    const r = await sendToClient(db, owner, "p1", { appBaseUrl: "https://x.test" });
+    expect(r.ok).toBe(false);
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(calls.find((c) => c.table === "deliveries" && c.op === "update")?.values).toMatchObject({ status: "failed" });
+    expect(calls.some((c) => c.table === "proposals" && c.values?.status === "send_failed")).toBe(true);
+    expect(eventTypes()).toContain("email_failed");
+  });
+
+  it("TEST MODE smtp_uncertain: the delivery is uncertain, so the next Send asks to check the Sent folder (E39)", async () => {
+    const { db, calls } = sendWorld(["smtp_uncertain"]);
+    const r = await sendToClient(db, owner, "p1", { appBaseUrl: "https://x.test" });
+    expect(r.message).toMatch(/may have been sent/);
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(calls.find((c) => c.table === "deliveries" && c.op === "update")?.values).toMatchObject({ status: "uncertain" });
+    expect(eventTypes()).toContain("email_uncertain");
+  });
+
+  it("TEST MODE pdf: the PDF fails, nothing is emailed (E28)", async () => {
+    const { db } = sendWorld(["pdf"]);
+    const r = await sendToClient(db, owner, "p1", { appBaseUrl: "https://x.test" });
+    expect(r.message).toMatch(/PDF could not be created, so nothing was emailed/);
+    expect(renderProposalPdf).not.toHaveBeenCalled();
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(eventTypes()).toContain("pdf_failed");
+  });
+
+  it("test inbox on: the email goes to the override address, and both addresses are logged", async () => {
+    vi.mocked(mailSettings).mockReturnValueOnce({ configured: true, override: "koyaops+client@gmail.com" });
+    const { db } = withOwner(sendWorld(), async () => ({ data: { user: { email: "jordan@koya.test" } } }));
+    const r = await sendToClient(db, owner, "p1", { appBaseUrl: "https://x.test" });
+    expect(r.ok).toBe(true);
+    expect(r.message).toMatch(/test inbox/);
+    expect(vi.mocked(sendMail).mock.calls[0][0].to).toBe("koyaops+client@gmail.com");
+    expect(events().find((e) => e.type === "test_inbox_used")?.detail).toMatchObject({ to: "koyaops+client@gmail.com", typed_address: "koyaops+client@gmail.com" });
+  });
+
+  it("still sends when the owner lookup fails, logging that replies go to the shared inbox", async () => {
+    const { db } = withOwner(sendWorld(), async () => {
+      throw new Error("auth unreachable");
+    });
+    const r = await sendToClient(db, owner, "p1", { appBaseUrl: "https://x.test" });
+    expect(r.ok).toBe(true);
+    expect(r.message).toMatch(/shared koyaops inbox/);
+    expect(vi.mocked(sendMail).mock.calls[0][0].replyTo).toBeUndefined();
+    expect(eventTypes()).toContain("reply_to_missing");
+  });
+});
+
+describe("TEST MODE logging (E34, PRD test 7, row 11)", () => {
+  it("the action still works and its message says logging failed", async () => {
+    vi.mocked(logEvent).mockImplementation(async (_e, o) => (o?.forceFailure ? { logged: false, error: o.forceFailure } : { logged: true }));
+    const { db } = fakeDb(
+      (c) => (c.table === "proposals" && c.op === "update" ? { data: [{ id: "p1" }] } : c.table === "proposals" ? { data: proposal() } : c.table === "proposal_sections" ? { data: sections } : { data: [] }),
+      ["logging"],
+    );
+    const r = await approveProposal(db, approver, "p1", FP);
+    vi.mocked(logEvent).mockImplementation(async () => ({ logged: true }));
+    expect(r.ok).toBe(true);
+    expect(r.loggingFailed).toBe(true);
+    expect(r.message).toMatch(/logging failed; the step itself worked/);
   });
 });

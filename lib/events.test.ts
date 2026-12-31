@@ -65,7 +65,7 @@ describe("logEvent", () => {
     expect(inserts).toHaveLength(3); // first try plus 2 retries
     expect(consoleError).toHaveBeenCalledOnce();
     expect(updates).toEqual([
-      { table: "proposals", id: "p1", values: { last_error: 'Logging failed for "send_started": database down' } },
+      { table: "proposals", id: "p1", values: { last_logging_error: 'Logging failed for "send_started": database down' } },
     ]);
   });
 

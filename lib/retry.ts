@@ -19,6 +19,10 @@ export type RetryOptions = {
   sleep?: (ms: number) => Promise<void>;
   /** Replaceable for tests. Returns a number in [0, 1). */
   random?: () => number;
+  /** A time budget (Date.now() value): no retry starts if its wait would end after it (Phase 4a, D56). */
+  deadlineAt?: number;
+  /** Replaceable for tests. */
+  now?: () => number;
 };
 
 export type RetryResult<T> = { value: T; attempts: number };
@@ -74,6 +78,8 @@ export function isRetryableHttp(err: unknown): boolean {
 
   const status = readNumber(e, "status") ?? readNumber(e, "statusCode");
   if (status !== undefined) {
+    // 0 means no answer came back at all (network drop, DNS, the service is down): worth another try.
+    if (status === 0) return true;
     if (status === 408 || status === 429) return true;
     if (status >= 500 && status <= 599) return true;
     return false;
@@ -115,6 +121,8 @@ export async function withRetry<T>(
     onAttempt,
     sleep = defaultSleep,
     random = Math.random,
+    deadlineAt,
+    now = Date.now,
   } = options;
 
   const maxAttempts = retries + 1;
@@ -128,6 +136,10 @@ export async function withRetry<T>(
         throw new RetryError(attempt, error, retryable);
       }
       const delayMs = backoffDelay(attempt, baseDelayMs, maxDelayMs, random);
+      // Out of time: stop now with the real error, rather than be cut off mid-wait by the platform.
+      if (deadlineAt !== undefined && now() + delayMs >= deadlineAt) {
+        throw new RetryError(attempt, error, retryable);
+      }
       onAttempt?.({ attempt, error, delayMs });
       await sleep(delayMs);
     }

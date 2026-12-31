@@ -21,6 +21,20 @@ export type MailResult =
   | { ok: true; messageId: string; attempts: number }
   | { ok: false; outcome: SendOutcome; code: string; attempts: number; message: string };
 
+/**
+ * Checked BEFORE a send claims the proposal, so a missing setting never leaves a half-started send.
+ * `override`: the test inbox every client email goes to while CLIENT_EMAIL_OVERRIDE is set (D56).
+ * Never returns the password.
+ */
+export function mailSettings(): { configured: true; override: string | null } | { configured: false; override: null } {
+  try {
+    const env = mailEnv();
+    return { configured: true, override: env.CLIENT_EMAIL_OVERRIDE ?? null };
+  } catch {
+    return { configured: false, override: null };
+  }
+}
+
 export async function sendMail(msg: MailMessage): Promise<MailResult> {
   let env: ReturnType<typeof mailEnv>;
   try {
