@@ -36,6 +36,21 @@ export const TEST_KIND_LABELS: Record<TestKind, { title: string; next: string }>
   stuck: { title: "Generation stops as if the server was killed", next: "Generate" },
 };
 
+/** What arming each switch costs and does, shown beside it on the Health page. */
+export const TEST_KIND_NOTES: Record<TestKind, string> = {
+  ai_generate: "The next Generate or Retry fails as if Claude were down (3 tries, then a clear message). Claude is never called: no cost.",
+  ai_regenerate: "The next Revise with Claude fails; the section keeps its text. Claude is never called: no cost.",
+  ai_fill: "The next Fill from document fails; the form keeps what was typed. Claude is never called: no cost.",
+  smtp: "The next Send is refused by the email server before sending. No email goes out; Retry is safe.",
+  smtp_uncertain: "The next Send times out after handing the email over. No email goes out, but the app must treat it as maybe sent.",
+  pdf: "The next Send fails while building the PDF, before any email. No email goes out.",
+  db_save: "The next Generate gets a real draft from Claude (normal cost, a few cents), then the save fails, so Recover draft can be shown.",
+  approval: "The next Approve cannot be saved. The proposal stays waiting for approval.",
+  logging: "The next logged step's Activity entry cannot be written. The step itself still runs and says logging failed.",
+  auth: "Your own next sign-in is told the sign-in service cannot be reached. Other people sign in normally.",
+  stuck: "The next Generate stops as if the server was killed. Reload the page to see the stuck check repair it. No cost.",
+};
+
 /** Thrown (or returned) by an injection point; carries the shape of the real failure it imitates. */
 export class TestModeFailure extends Error {
   constructor(
