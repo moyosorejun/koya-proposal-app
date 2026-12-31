@@ -119,10 +119,13 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Keyboard focus is always visible (08 quality floor). */
-:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+/* Keyboard focus is always visible (08 quality floor). In the base layer so a component that draws
+   its own focus ring (search box, table rows) can turn this one off with outline-none. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
 }
 
 dialog::backdrop {

@@ -174,7 +174,7 @@ async function Dashboard({ searchParams }: { searchParams: SearchParams }) {
       )}
 
       <div className="mb-1 flex animate-fade-in flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line [animation-delay:100ms]">
-        <nav aria-label="Filter proposals" className="-mb-px flex max-w-full gap-4 overflow-x-auto [scrollbar-width:none] sm:gap-[22px] [&::-webkit-scrollbar]:hidden">
+        <nav aria-label="Filter proposals" className="-mb-px flex max-w-full gap-3 overflow-x-auto text-[14px] sm:text-[15px] [scrollbar-width:none] sm:gap-[22px] [&::-webkit-scrollbar]:hidden">
           {TABS.map((t) => {
             const on = t.key === tab;
             return (
@@ -201,7 +201,7 @@ async function Dashboard({ searchParams }: { searchParams: SearchParams }) {
             );
           })}
         </nav>
-        <Form action="/proposals" scroll={false} role="search" className="mb-2 flex w-full items-center gap-2 rounded-control border border-line bg-surface px-2.5 text-[13.5px] focus-within:border-primary sm:w-[220px]">
+        <Form action="/proposals" scroll={false} role="search" className="mb-2 flex w-full items-center gap-2 rounded-control border border-line bg-surface px-2.5 text-[13.5px] focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 sm:w-[220px]">
           {tab !== "all" && <input type="hidden" name="tab" value={tab} />}
           <SearchIcon className="shrink-0 text-faint" />
           <label htmlFor="q" className="sr-only">
@@ -214,7 +214,7 @@ async function Dashboard({ searchParams }: { searchParams: SearchParams }) {
             defaultValue={query}
             maxLength={100}
             placeholder="Search clients"
-            className="h-8 min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-faint"
+            className="h-8 min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-faint focus-visible:outline-none"
           />
         </Form>
       </div>
