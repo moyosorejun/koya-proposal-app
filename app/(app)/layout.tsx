@@ -7,6 +7,7 @@ import { NavLinks, NavLinksStatic } from "@/components/shell/nav-links";
 import { ButtonLink } from "@/components/ui/button";
 import { PlusIcon } from "@/components/ui/icons";
 import { SignOutButton } from "@/components/shell/sign-out-button";
+import { SystemBanners } from "@/components/shell/system-banners";
 import { Initials } from "@/components/ui/person";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToastProvider } from "@/components/ui/toast";
@@ -35,8 +36,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </MobileMenu>
         </header>
 
-        {/* TEST MODE banner slot (A22): Phase 4 shows a full-width red banner here on every page when a failure is armed. */}
-        <div className="min-w-0">{children}</div>
+        <div className="min-w-0">
+          {/* TEST MODE and test-inbox banners (A22, D56) on every page. Streams in; never blocks the page. */}
+          <Suspense fallback={null}>
+            <SystemBanners />
+          </Suspense>
+          {children}
+        </div>
       </div>
     </ToastProvider>
   );

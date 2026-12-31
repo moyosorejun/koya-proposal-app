@@ -17,6 +17,7 @@ import { recoverStuckQuietly } from "@/lib/proposal/watchdog";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cn } from "@/lib/cn";
 import { clientEmailSubject } from "@/lib/email/client-email";
+import { mailSettings } from "@/lib/email/send";
 import { pdfFilename } from "@/lib/pdf/proposal-pdf";
 import { relativeTime, ROLE_WORD } from "@/lib/proposal/dashboard";
 import { changedUnitDetails, changesSince, milestones, nextStepNote, openNotes, roleVerb, showChangesSince } from "@/lib/proposal/editor-view";
@@ -123,14 +124,18 @@ async function Editor({ params }: { params: Params }) {
   if (!p || !isProposalStatus(p.status)) notFound();
   const status: ProposalStatus = p.status;
 
-  const [sectionsRes, eventsRes, commentsRes, deliveriesRes, profilesRes, genRes] = await Promise.all([
+  const [sectionsRes, eventsRes, commentsRes, deliveriesRes, profilesRes, genRes, failRes] = await Promise.all([
     db.from("proposal_sections").select("id, key, content, current_version, position, updated_at, locked_at").eq("proposal_id", id).order("position"),
     db.from("proposal_events").select("id, type, status, message, created_at, actor_id").eq("proposal_id", id).order("created_at", { ascending: false }).limit(500),
     db.from("approval_comments").select("id, body, created_at, author_id").eq("proposal_id", id).order("created_at", { ascending: false }),
     db.from("deliveries").select("status, created_at").eq("proposal_id", id).order("created_at", { ascending: false }).limit(1),
     db.from("profiles").select("id, full_name, role"),
     db.from("proposal_events").select("detail, created_at").eq("proposal_id", id).eq("type", "generation_succeeded").order("created_at", { ascending: false }).limit(1),
+    // The last generation failure's code: a save failure can be recovered from Claude's kept answer (A19).
+    db.from("proposal_events").select("detail").eq("proposal_id", id).eq("type", "generation_failed").order("created_at", { ascending: false }).limit(1),
   ]);
+  const lastFailureCode = (failRes.data?.[0]?.detail as { code?: string } | undefined)?.code;
+  const recoverable = status === "generation_failed" && (lastFailureCode === "save_failed" || lastFailureCode === "status_update_failed");
 
   const sections = (sectionsRes.data ?? []).filter((s) => (SECTION_KEYS as readonly string[]).includes(s.key));
   const sectionIds = sections.map((s) => s.id);
@@ -319,12 +324,14 @@ async function Editor({ params }: { params: Params }) {
             reasonId={NEXT_STEP_ID}
             clientHref={clientHref}
             reviewedFingerprint={contentFingerprint(sections)}
+            recoverable={recoverable}
             send={{
               to: p.client_email,
               subject: clientEmailSubject({ clientName: p.client_name, companyName: p.company_name, salespersonName: p.salesperson_name, proposalLink: "" }),
               linkPreview: "A private link to the client page, created when you send",
               pdfName: pdfFilename(p.company_name),
               uncertain,
+              testInbox: mailSettings().override,
             }}
           />
         </div>

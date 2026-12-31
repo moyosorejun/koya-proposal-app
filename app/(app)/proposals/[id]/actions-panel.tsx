@@ -8,7 +8,7 @@ import { CheckIcon, ExternalIcon, MessageIcon, RotateIcon, SendIcon, ZapIcon } f
 import { useElapsedSeconds } from "@/components/ui/use-elapsed";
 import { addReason, commentHasSubstance, hasReason, QUICK_REASONS } from "@/lib/proposal/comment-reasons";
 import type { ProposalStatus } from "@/lib/status";
-import { approveAction, generateAction, requestChangesAction, sendAction, submitAction } from "../actions";
+import { approveAction, generateAction, recoverDraftAction, requestChangesAction, sendAction, submitAction } from "../actions";
 import { idle, useActionToast } from "./use-action-toast";
 
 export type Reasons = {
@@ -19,7 +19,8 @@ export type Reasons = {
   send: string | null;
 };
 
-export type SendPreview = { to: string; subject: string; linkPreview: string; pdfName: string; uncertain: boolean };
+/** `testInbox`: the server sends to this address instead of `to` while the test inbox is on (D56). */
+export type SendPreview = { to: string; subject: string; linkPreview: string; pdfName: string; uncertain: boolean; testInbox: string | null };
 
 type Props = {
   proposalId: string;
@@ -34,20 +35,22 @@ type Props = {
   clientHref: string | null;
   /** Fingerprint of the sections as rendered on this page: Approve signs off exactly this text. */
   reviewedFingerprint: string;
+  /** The last generation failed after Claude finished (save failed): its answer can be recovered for free. */
+  recoverable: boolean;
 };
 
 function Hidden({ id }: { id: string }) {
   return <input type="hidden" name="proposalId" value={id} />;
 }
 
-function GenerateButton({ proposalId, reason, retry, reasonId }: { proposalId: string; reason: string | null; retry: boolean; reasonId: string }) {
+function GenerateButton({ proposalId, reason, retry, reasonId, secondary = false }: { proposalId: string; reason: string | null; retry: boolean; reasonId: string; secondary?: boolean }) {
   const [state, action, pending] = useActionState(generateAction, idle);
   useActionToast(state);
   const seconds = useElapsedSeconds(pending);
   return (
     <form action={action}>
       <Hidden id={proposalId} />
-      <Button type="submit" disabledReason={reason} reasonId={reasonId} pending={pending} pendingLabel={`Generating... ${seconds}s`} icon={retry ? <RotateIcon /> : <ZapIcon />}>
+      <Button type="submit" variant={secondary ? "secondary" : undefined} disabledReason={reason} reasonId={reasonId} pending={pending} pendingLabel={`Generating... ${seconds}s`} icon={retry ? <RotateIcon /> : <ZapIcon />}>
         {retry ? "Retry generation" : "Generate draft"}
       </Button>
     </form>
@@ -192,7 +195,16 @@ function SendDialog({ proposalId, reason, reasonId, preview, retry }: { proposal
           <Hidden id={proposalId} />
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-control bg-page p-4 text-sm">
             <dt className="font-semibold text-ink">To</dt>
-            <dd className="break-all text-soft">{preview.to}</dd>
+            <dd className="break-all text-soft">
+              {preview.testInbox ? (
+                <>
+                  <span className="font-semibold text-primary-ink">Test inbox on: this goes to {preview.testInbox}</span>
+                  <span className="block text-faint">Not to {preview.to}</span>
+                </>
+              ) : (
+                preview.to
+              )}
+            </dd>
             <dt className="font-semibold text-ink">Subject</dt>
             <dd className="text-soft">{preview.subject}</dd>
             <dt className="font-semibold text-ink">Link</dt>
@@ -231,10 +243,19 @@ function SendDialog({ proposalId, reason, reasonId, preview, retry }: { proposal
  * and status"). A blocked action stays visible but disabled, and the "Next step" note says why.
  * Actions this person can never take here are not shown at all.
  */
-export function ActionsPanel({ proposalId, status, isOwner, isApprover, reasons, send, reasonId, clientHref, reviewedFingerprint }: Props) {
+export function ActionsPanel({ proposalId, status, isOwner, isApprover, reasons, send, reasonId, clientHref, reviewedFingerprint, recoverable }: Props) {
   const mayAct = isOwner || isApprover;
   if (status === "draft" || status === "generation_failed" || status === "generating") {
     if (!mayAct) return null;
+    // A19 / E40: Claude's answer was written but not saved. Recovering it is free; Retry pays for a new draft.
+    if (status === "generation_failed" && recoverable) {
+      return (
+        <div className="flex flex-wrap items-center gap-2">
+          <GenerateButton proposalId={proposalId} reason={reasons.generate} reasonId={reasonId} retry secondary />
+          <SimpleAction proposalId={proposalId} reason={reasons.generate} reasonId={reasonId} label="Recover draft" pendingLabel="Recovering..." run={recoverDraftAction} icon={<RotateIcon />} />
+        </div>
+      );
+    }
     return <GenerateButton proposalId={proposalId} reason={reasons.generate} reasonId={reasonId} retry={status === "generation_failed"} />;
   }
   if (status === "in_review") {

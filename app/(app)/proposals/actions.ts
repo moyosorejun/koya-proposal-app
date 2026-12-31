@@ -18,6 +18,7 @@ import {
   fillIntakeFromDocument,
   manageClientLink,
   generateDraft,
+  recoverDraft,
   regenerateSection,
   requestChanges,
   saveStandardTerm,
@@ -95,6 +96,15 @@ export async function generateAction(_prev: ActionState, formData: FormData): Pr
   const id = uuid.safeParse(formData.get("proposalId"));
   if (!id.success) return { ok: false, message: "Unknown proposal." };
   return done(await generateDraft(createAdminClient(), s.user, id.data, makeClaude), id.data);
+}
+
+/** Recover draft (A19, E40): rebuilds the sections from Claude's kept answer. No Claude call. */
+export async function recoverDraftAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await signedIn();
+  if (s.error) return s.error;
+  const id = uuid.safeParse(formData.get("proposalId"));
+  if (!id.success) return { ok: false, message: "Unknown proposal." };
+  return done(await recoverDraft(createAdminClient(), s.user, id.data), id.data);
 }
 
 // ------------------------------------------------------------------ edit
