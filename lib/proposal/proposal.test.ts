@@ -166,3 +166,18 @@ describe("gap answers (D43)", () => {
     expect(answerMarker(text, { raw: "[Needs input: x]", index: 3 }, "£9,000")).toBeNull();
   });
 });
+
+describe("revise with Claude is refused while waiting, sending or sent (E43)", () => {
+  it("names the reason for each locked status, and allows editable ones", async () => {
+    const { canRegenerate } = await import("./rules");
+    const owner = { id: "s1", role: "salesperson" as const };
+    const at = (status: string) => canRegenerate(owner, { status: status as never, createdBy: "s1" });
+    expect(at("pending_approval")).toMatch(/waiting for approval/);
+    expect(at("sending")).toMatch(/Sending is in progress/);
+    expect(at("sent")).toMatch(/has been sent/);
+    expect(at("generating")).toMatch(/finish generating/);
+    expect(at("in_review")).toBeNull();
+    expect(at("approved")).toBeNull();
+    expect(at("send_failed")).toBeNull();
+  });
+});

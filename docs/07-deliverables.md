@@ -29,7 +29,7 @@ Segments, not a feature tour:
 6. Backend: Supabase tables, timeline, `ai_calls` cost (30s)
 7. Reflection: one thing I learned, one improvement limited by cost or time (20s)
 
-Cue cards: 3 to 5 bullets per segment, my own words, practise twice, slow down at the demo moments.
+Cue cards: 3 to 5 bullets per segment, my own words, practise twice, slow down at the demo moments. Week 2 rule: no script. Practise once from the cards, then record.
 
 ## Final sweep (do not skip)
 
@@ -39,3 +39,5 @@ Cue cards: 3 to 5 bullets per segment, my own words, practise twice, slow down a
 - [ ] No keys or passwords (other than demo logins) in any doc, screenshot or the Loom
 - [ ] GitHub repo has no `.env.local`; `git log` checked
 - [ ] Supabase project active (not paused) on submission day and presentation day
+- [ ] Every evidence row in `06-test-plan.md` links to its screenshot (no "see folder" without a link)
+- [ ] No placeholder left anywhere: `[add link]`, `TBD`, `[Needs input` in the sample proposal, empty table cells

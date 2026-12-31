@@ -598,3 +598,18 @@ describe("fill from document and uploaded documents (D46, E8)", () => {
     expect(calls.find((c) => c.table === "supporting_materials")!.values).toMatchObject({ kind: "file", filename: "brief.pdf", extracted_text: "Budget 12,500 GBP." });
   });
 });
+
+describe("two people editing the same section (E20)", () => {
+  it("warns the second editor instead of overwriting", async () => {
+    const { db, calls } = fakeDb((c) => {
+      if (c.table === "proposal_sections" && c.op === "update") return { data: [] }; // the first editor already saved version 2
+      if (c.table === "proposal_sections" && c.op === "select") return { data: c.filters.some(([, col]) => col === "id") ? { locked_at: null } : sections };
+      if (c.table === "proposals") return { data: proposal({ status: "in_review" }) };
+      return {};
+    });
+    const r = await editSection(db, owner, "p1", "sec-0", "My later edit.", 1);
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/Someone else changed this section/);
+    expect(calls.some((c) => c.table === "section_versions" && c.op === "insert")).toBe(false);
+  });
+});

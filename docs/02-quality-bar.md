@@ -29,6 +29,20 @@ Mo scored 9/15 in Week 1 and 12.5/15 in Week 2. The target is 15/15. Each point 
 | Test table pointed to screenshots with no link | Evidence folder link (Google Drive, viewable by anyone with link) in every row, plus the proposal ID and event IDs | `06-test-plan.md` |
 | Strengths to keep: clear UI, every flagged record listed with how it was counted, AI summary labelled as checked | Keep: fact-check panel listing each flagged number and why; "AI draft, reviewed by X on date" label; clear dashboard | A6, A14 |
 
+### Week 2 checklist, built in as requirements (Mo, 31 Dec)
+
+Every item is a requirement from day one, not a fix at the end. Where each one is enforced, and how it is proved:
+
+| Requirement | Where it is enforced | Proof |
+|---|---|---|
+| Every step has its own error path | Generation, revision, fill, document upload, PDF, approval, email and logging each return a specific message and log a success, refused or error event. A failed step keeps the proposal recoverable (old text kept, lock released, status put back) | Service tests assert the refusal and the logged event per path (`lib/proposal/service.test.ts`). Phase 4 TEST MODE adds forced approval and logging failures (PRD test 7) |
+| Keys only in environment variables | Keys live in `.env.local` (never committed) and Vercel. Server-only modules import `server-only`. No new keys in Phase 3 | `npm run check:secrets` before every commit |
+| Every endpoint authenticated | Every server action checks the signed-in user first (`authorizeAction`), then the service re-checks role and status in `rules.ts`. Admin-only actions (standard terms) check admin twice. The client page is read-only by token | Service tests: wrong role, wrong owner and wrong status refused before any write or AI call |
+| No overlapping actions | Generate, approve and send claim by status; a revision claims the section lock; edit, restore and gap answers claim the version (`current_version`); a change after approval clears it first, conditional on status | Service tests for double clicks, a submit during a revision, and an edit racing a send |
+| Traceability | Every action writes an event with the person: created, generated, edited, revised (with the instruction), restored, gap answered, flag dismissed (with the reason), submitted, approved, sent, viewed, link revoked or extended. The editor shows the whole history, and each section's version history | Activity list and History dialog in the editor; screenshot of a sent proposal's history (Phase 5) |
+| Submission checklist ticked before submitting | Final sweep in `07-deliverables.md`: every link opened in a private window, no placeholders, all evidence linked | Ticked on submission day |
+| Loom from cue cards, not a script | Cue cards only, practise once, then record | `07-deliverables.md` |
+
 ## Week 1 feedback
 
 | Feedback | Rule in this build |
