@@ -16,7 +16,7 @@ import { renderProposalPdf } from "@/lib/pdf/proposal-pdf";
 import { loadClientView } from "./client-view";
 import { contentFingerprint } from "./fingerprint";
 import { SECTION_KEYS } from "./sections";
-import { DB_UNREACHABLE, generateDraft, recoverDraft, requestChanges, answerGap, approveProposal, createProposal, fillIntakeFromDocument, dismissFactFlag, editSection, extendedExpiry, manageClientLink, regenerateSection, restoreVersion, sendToClient, submitForApproval, type Db } from "./service";
+import { DB_UNREACHABLE, generateDraft, recoverDraft, requestChanges, answerGap, approveProposal, createProposal, fillIntakeFromDocument, dismissFactFlag, editSection, extendedExpiry, manageClientLink, regenerateSection, restoreVersion, saveStandardTerm, sendToClient, submitForApproval, type Db } from "./service";
 
 type Call = { table: string; op: "select" | "update" | "insert" | "delete"; values?: Record<string, unknown>; filters: Array<[string, string, unknown]> };
 type Reply = { data?: unknown; error?: { message: string } | null; count?: number; status?: number };
@@ -632,7 +632,7 @@ describe("two people editing the same section (E20)", () => {
     });
     const r = await editSection(db, owner, "p1", "sec-0", "My later edit.", 1);
     expect(r.ok).toBe(false);
-    expect(r.message).toMatch(/Someone else changed this section/);
+    expect(r.message).toMatch(/Someone else saved a newer version of this section/);
     expect(calls.some((c) => c.table === "section_versions" && c.op === "insert")).toBe(false);
   });
 });
@@ -774,6 +774,7 @@ describe("generation: Claude down, notes unreadable, save failed, stuck (rows 1,
     expect(calls.find((c) => c.table === "proposals" && c.values?.status === "generation_failed")).toBeTruthy();
     expect(calls.filter((c) => c.table === "ai_calls" && c.op === "insert").every((c) => c.values?.cost_usd === 0)).toBe(true);
     expect(eventTypes()).toContain("generation_failed");
+    expect(r.message).toMatch(/TEST MODE: Claude was not contacted, so this cost \$0/);
   }, 10_000);
 
   it("fails before calling Claude when the supporting notes cannot be read", async () => {
@@ -947,5 +948,32 @@ describe("TEST MODE logging (E34, PRD test 7, row 11)", () => {
     expect(r.ok).toBe(true);
     expect(r.loggingFailed).toBe(true);
     expect(r.message).toMatch(/logging failed; the step itself worked/);
+  });
+});
+
+describe("standard terms: two admins (side-panel 12.1, same rule as E20)", () => {
+  const term = { id: "t1", label: "Retained fee", body: "30% of base salary.", position: 1, active: true };
+
+  it("refuses a save when another admin saved the term after this one opened it", async () => {
+    const { db, calls } = fakeDb((c) => (c.table === "standard_terms" && c.op === "update" ? { data: [] } : {}));
+    const r = await saveStandardTerm(db, approver, { ...term, expectedUpdatedAt: "2027-01-01T10:00:00.000000+00:00" });
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/Another admin saved this term/);
+    const update = calls.find((c) => c.table === "standard_terms" && c.op === "update");
+    expect(update?.filters).toContainEqual(["eq", "updated_at", "2027-01-01T10:00:00.000000+00:00"]);
+    expect(eventTypes()).toContain("terms_conflict");
+  });
+
+  it("saves when nobody saved it meanwhile", async () => {
+    const { db } = fakeDb((c) => (c.table === "standard_terms" && c.op === "update" ? { data: [{ id: "t1" }] } : {}));
+    const r = await saveStandardTerm(db, approver, { ...term, expectedUpdatedAt: "2027-01-01T10:00:00.000000+00:00" });
+    expect(r).toMatchObject({ ok: true, message: "Term saved" });
+  });
+
+  it("a database failure is still reported as a failure, not as a clash", async () => {
+    const { db } = fakeDb((c) => (c.table === "standard_terms" && c.op === "update" ? { error: { message: "timeout" } } : {}));
+    const r = await saveStandardTerm(db, approver, { ...term, expectedUpdatedAt: "2027-01-01T10:00:00.000000+00:00" });
+    expect(r.message).toMatch(/could not be saved/);
+    expect(eventTypes()).toContain("terms_update_failed");
   });
 });

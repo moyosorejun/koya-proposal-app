@@ -550,8 +550,10 @@ export async function generateDraft(db: Db, user: CurrentUser, proposalId: strin
   const supportingText = (materials ?? []).map((m) => m.extracted_text as string).join("\n\n");
 
   let ai: ReturnType<AiFactory>;
+  let forcedAi = false;
   try {
-    ai = (await takeFlag(db, "ai_generate", { proposalId, actorId: user.id })) ? testModeAi(makeAi) : makeAi();
+    forcedAi = await takeFlag(db, "ai_generate", { proposalId, actorId: user.id });
+    ai = forcedAi ? testModeAi(makeAi) : makeAi();
   } catch {
     // E13: no key configured. Nothing was sent to Claude, nothing was charged.
     return fail("AI service not configured, contact an admin. Nothing was charged.", "not_configured", {});
@@ -567,7 +569,10 @@ export async function generateDraft(db: Db, user: CurrentUser, proposalId: strin
   await writeAiCalls(db, proposalId, user.id, result.calls, log);
 
   const spend = result.calls.reduce((sum, c) => sum + c.cost_usd, 0);
-  if (!result.ok) return fail(result.message, result.errorCode, { calls: result.calls.length, cost_usd: spend });
+  if (!result.ok) {
+    const message = forcedAi ? `${result.message} (TEST MODE: Claude was not contacted, so this cost $0.)` : result.message;
+    return fail(message, result.errorCode, { calls: result.calls.length, cost_usd: spend });
+  }
 
   try {
     // TEST MODE "db_save": the save fails after Claude has written (and been paid for) the draft (E40).
@@ -580,7 +585,7 @@ export async function generateDraft(db: Db, user: CurrentUser, proposalId: strin
 
   const done = await claim(() => db.from("proposals").update({ status: "in_review", last_error: null }).eq("id", proposalId).eq("status", "generating").select("id"));
   if (done.kind !== "claimed") {
-    return fail("The draft was saved but the status could not be updated. Reload the page.", "status_update_failed", {});
+    return fail("The draft was saved but its status could not be updated. Click Recover draft (no new Claude call, no cost).", "status_update_failed", {});
   }
 
   // "Gaps" always means [Needs input] markers in the text, the same count that blocks submit (D35).
@@ -653,7 +658,7 @@ export async function recoverDraft(db: Db, user: CurrentUser, proposalId: string
     await log.event({ type: "recover_failed", status: "error", message: DB_UNREACHABLE, detail: { code: "db_unreachable", error: claimed.error } });
     return log.result({ ok: false, message: DB_UNREACHABLE, code: "db_unreachable" });
   }
-  if (claimed.kind === "none") return log.result({ ok: false, message: "This proposal changed meanwhile (a Retry may be running). Reload the page." });
+  if (claimed.kind === "none") return log.result({ ok: false, message: "This proposal changed meanwhile (a Retry may be running). The page now shows its latest state." });
 
   const fail = async (message: string, code: string, detail: Record<string, unknown> = {}) => {
     await mustWrite("generation_failed after recover", () => db.from("proposals").update({ status: "generation_failed", last_error: message }).eq("id", proposalId).eq("status", "generating").select("id"));
@@ -666,7 +671,7 @@ export async function recoverDraft(db: Db, user: CurrentUser, proposalId: string
     return fail("The kept draft could not be saved either. Try Recover draft again in a minute.", "save_failed", { error: err });
   }
   const done = await claim(() => db.from("proposals").update({ status: "in_review", last_error: null }).eq("id", proposalId).eq("status", "generating").select("id"));
-  if (done.kind !== "claimed") return fail("The draft was saved but the status could not be updated. Reload the page.", "status_update_failed");
+  if (done.kind !== "claimed") return fail("The draft was saved but its status could not be updated. Click Recover draft (no new Claude call, no cost).", "status_update_failed");
 
   await logFactCheck(db, p, await loadSections(db, proposalId).catch(() => []), log, "the recovered draft");
   const markers = SECTION_KEYS.reduce((n, key) => n + findNeedsInput(kept.value.sections[key]).length, 0);
@@ -773,7 +778,7 @@ export async function editSection(
       return log.result({ ok: false, message: "Claude is revising this section right now. Copy your text, wait for it to finish, then reload." });
     }
     await log.event({ type: "edit_conflict", status: "info", message: `Edit to ${section.key} refused: someone saved a newer version first.` });
-    return log.result({ ok: false, message: "Someone else changed this section since you opened it. Copy your text, reload, and apply it again." });
+    return log.result({ ok: false, message: "Someone else saved a newer version of this section while you were editing. Nothing was saved, and your text is still in the box." });
   }
 
   try {
@@ -814,7 +819,7 @@ export async function answerGap(
   const sections = await loadSections(db, proposalId);
   const section = sections.find((s) => s.id === sectionId);
   if (!section) return { ok: false, message: "This section does not exist." };
-  if (section.current_version !== expectedVersion) return { ok: false, message: "This section changed since you opened the page. Reload, then answer again." };
+  if (section.current_version !== expectedVersion) return { ok: false, message: "This section changed since you opened the page. It now shows the latest text: check it, then answer again." };
   const next = answerMarker(section.content, marker, answer);
   if (next === null) return { ok: false, message: "That gap was already changed. Reload the page to see the latest text." };
 
@@ -855,7 +860,7 @@ export async function restoreVersion(
   const section = sections.find((s) => s.id === sectionId);
   if (!section) return { ok: false, message: "This section does not exist." };
   const label = section.key.replace(/_/g, " ");
-  if (section.current_version !== expectedVersion) return { ok: false, message: "This section changed since you opened its history. Reload and choose again." };
+  if (section.current_version !== expectedVersion) return { ok: false, message: "This section changed since you opened its history. The list now shows the latest versions: choose again." };
 
   const { data: old, error: oldError } = await db
     .from("section_versions")
@@ -872,7 +877,7 @@ export async function restoreVersion(
   if (!clear.ok) {
     if (clear.reason === "db") return { ok: false, message: "The database could not be reached. The version was not restored. Try again in a minute.", code: "db_unreachable" };
     await log.event({ type: "restore_refused", status: "info", message: `Restore of ${label} refused: the proposal changed status meanwhile.` });
-    return log.result({ ok: false, message: "This proposal changed meanwhile (it may have been approved or sent). Reload and check before restoring." });
+    return log.result({ ok: false, message: "This proposal changed meanwhile (it may have been approved or sent). The page now shows its latest state. Check it before restoring." });
   }
 
   const version = expectedVersion + 1;
@@ -882,7 +887,7 @@ export async function restoreVersion(
   if (restored.kind === "db_error") return { ok: false, message: "The database could not be reached. The version was not restored. Try again in a minute.", code: "db_unreachable" };
   if (restored.kind === "none") {
     await log.event({ type: "edit_conflict", status: "info", message: `Restore of ${label} refused: the section changed first.` });
-    return log.result({ ok: false, message: "Someone changed this section, or Claude is revising it. Reload and try again." });
+    return log.result({ ok: false, message: "Someone changed this section, or Claude is revising it. The page now shows the latest text: check it, then try again." });
   }
   try {
     await write(() =>
@@ -1006,7 +1011,7 @@ export async function regenerateSection(
   const stillAllowed = canRegenerate(actorOf(user), factsOf(fresh));
   if (stillAllowed) return fail(`The proposal changed while Claude was writing (${stillAllowed})`, "status_changed");
   const clear = await clearApprovalFirst(db, fresh, user, section.key, "revised", log);
-  if (!clear.ok) return fail("The proposal changed while Claude was writing. Reload and check it.", clear.reason === "db" ? "db_error" : "status_changed");
+  if (!clear.ok) return fail("The proposal changed while Claude was writing, so the new text was not saved. The page now shows its latest state.", clear.reason === "db" ? "db_error" : "status_changed");
 
   // Write only while we still hold our own lock, and nobody saved a newer version meanwhile.
   const version = section.current_version + 1;
@@ -1093,7 +1098,7 @@ export async function submitForApproval(db: Db, user: CurrentUser, proposalId: s
   }
   if (submitted.kind === "none") {
     await log.event({ type: "submit_refused", status: "info", message: "Submit refused: the proposal changed status meanwhile." });
-    return log.result({ ok: false, message: "This proposal changed meanwhile. Reload the page." });
+    return log.result({ ok: false, message: "This proposal changed meanwhile. The page now shows its latest state." });
   }
   await log.event({ type: "submitted", status: "success", message: `${user.fullName} submitted the proposal for approval.` });
   return log.result({ ok: true, message: "Submitted" });
@@ -1149,7 +1154,7 @@ export async function approveProposal(db: Db, user: CurrentUser, proposalId: str
   }
   if (approved.kind === "none") {
     await log.event({ type: "approve_refused", status: "info", message: "Approval refused: the proposal was no longer waiting for approval." });
-    return log.result({ ok: false, message: "This proposal is no longer waiting for approval. Reload the page." });
+    return log.result({ ok: false, message: "This proposal is no longer waiting for approval. The page now shows its latest state." });
   }
   await log.event({ type: "approved", status: "success", message: `${user.fullName} approved the proposal.`, detail: { fingerprint: fingerprint.slice(0, 12) } });
   return log.result({ ok: true, message: "Approved" });
@@ -1186,7 +1191,7 @@ export async function requestChanges(db: Db, user: CurrentUser, proposalId: stri
       await log.event({ type: "request_changes_failed", status: "error", message: "Changes were not requested: the database could not be reached.", detail: { code: "db_unreachable", error: moved.error } });
       return log.result({ ok: false, message: "The database could not be reached, so nothing changed. Copy your comment, then try again in a minute.", code: "db_unreachable" });
     }
-    return { ok: false, message: "This proposal is no longer waiting for approval. Reload the page." };
+    return { ok: false, message: "This proposal is no longer waiting for approval. The page now shows its latest state." };
   }
   await log.event({ type: "changes_requested", status: "success", message: `${user.fullName} requested changes: "${comment.slice(0, 300)}"`, detail: { comment } });
   return log.result({ ok: true, message: "Changes requested" });
@@ -1427,7 +1432,7 @@ export async function manageClientLink(db: Db, user: CurrentUser, proposalId: st
   // Only if nobody changed the expiry since this page loaded, so two clicks add 30 days each, never 60 by accident.
   update = p.expires_at ? update.eq("expires_at", p.expires_at) : update.is("expires_at", null);
   const { data, error } = await update.select("id");
-  if (error || !data || data.length === 0) return { ok: false, message: "The link could not be extended. Reload and try again." };
+  if (error || !data || data.length === 0) return { ok: false, message: "The link could not be extended. Try again in a minute." };
   await log.event({
     type: "link_extended",
     status: "success",
@@ -1439,7 +1444,8 @@ export async function manageClientLink(db: Db, user: CurrentUser, proposalId: st
 
 // ---------------------------------------------------------------- standard terms (D42)
 
-export type TermInput = { id: string | null; label: string; body: string; position: number; active: boolean };
+/** `expectedUpdatedAt`: when the admin opened this term. The save only lands if nobody saved it since. */
+export type TermInput = { id: string | null; label: string; body: string; position: number; active: boolean; expectedUpdatedAt?: string | null };
 
 /** Admins only. Terms are offered on the intake and count as inputs for the fact check. */
 export async function saveStandardTerm(db: Db, user: CurrentUser, input: TermInput): Promise<Result> {
@@ -1455,9 +1461,17 @@ export async function saveStandardTerm(db: Db, user: CurrentUser, input: TermInp
   if (!Number.isInteger(input.position) || input.position < 1 || input.position > 50) return { ok: false, message: "The order must be a number from 1 to 50." };
   const row = { label, body, position: input.position, active: input.active, updated_by: user.id };
 
+  // Two admins editing one term: the second save is refused instead of silently replacing the first
+  // (the same rule as section edits, E20; side-panel 12.1).
   const { data, error } = input.id
-    ? await db.from("standard_terms").update(row).eq("id", input.id).select("id")
+    ? input.expectedUpdatedAt
+      ? await db.from("standard_terms").update(row).eq("id", input.id).eq("updated_at", input.expectedUpdatedAt).select("id")
+      : await db.from("standard_terms").update(row).eq("id", input.id).select("id")
     : await db.from("standard_terms").insert(row).select("id");
+  if (!error && input.id && input.expectedUpdatedAt && Array.isArray(data) && data.length === 0) {
+    await log.event({ type: "terms_conflict", status: "info", message: `${user.fullName}'s change to "${label}" was refused: another admin saved it first.` });
+    return log.result({ ok: false, message: "Another admin saved this term while you were editing. Nothing was saved; your text is still in the boxes." });
+  }
   if (error || !data || data.length === 0) {
     await log.event({ type: "terms_update_failed", status: "error", message: `Could not save the standard term "${label}".`, detail: { error: error?.message } });
     return log.result({ ok: false, message: "The term could not be saved. Reload the page and try again." });

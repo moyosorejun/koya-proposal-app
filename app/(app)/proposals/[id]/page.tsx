@@ -49,7 +49,7 @@ type Params = Promise<{ id: string }>;
 
 const NOTICES = {
   generated: { text: "Draft generated", tone: "success" as const },
-  generation_failed: { text: "The draft could not be generated. The reason is shown on the page; click Retry.", tone: "error" as const },
+  generation_failed: { text: "The draft could not be generated. The reason is shown on the page; click Retry generation.", tone: "error" as const },
 };
 
 /** The seal stamps (animates) only when the approval is this fresh, i.e. right after clicking Approve. */

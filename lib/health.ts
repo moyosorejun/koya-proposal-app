@@ -187,6 +187,26 @@ export function checkStuck(db: Db, now = new Date()): Promise<Check & { count?: 
   });
 }
 
+/** A sign-in refused for a wrong email or password (not one refused because the service was down). */
+export const isWrongPassword = (e: { type: string; detail?: { reason?: string } | null }) => e.type === "sign_in_failed" && e.detail?.reason === "invalid_credentials";
+
+/** Sign-ins refused for a wrong email or password in the last 24 hours. A sudden jump can mean someone guessing. */
+export async function wrongPasswordCount(db: Db, now = new Date()): Promise<number | null> {
+  let n: number | null = null;
+  const check = await timed(async () => {
+    const { count, error } = await db
+      .from("proposal_events")
+      .select("id", { count: "exact", head: true })
+      .eq("type", "sign_in_failed")
+      .eq("detail->>reason", "invalid_credentials")
+      .gte("created_at", new Date(now.getTime() - 24 * 3600_000).toISOString());
+    if (error) return { state: "down", summary: error.message };
+    n = count ?? 0;
+    return { state: "ok", summary: "" };
+  });
+  return check.state === "ok" ? n : null;
+}
+
 export type LoggingFailure = { id: string; company_name: string; last_logging_error: string; updated_at: string };
 
 /**
@@ -212,13 +232,25 @@ export async function loggingFailures(db: Db): Promise<{ ok: true; rows: Logging
 
 export type ErrorEvent = { id: string; type: string; message: string; created_at: string; proposal_id: string | null };
 
-/** The last 10 error events across the app, newest first. */
+/**
+ * The last 10 system errors, newest first. A mistyped password is a person's slip, not a fault, so
+ * those sign-ins are counted separately (`wrongPasswordCount`) instead of pushing real failures off
+ * this list (side-panel finding 7). A sign-in that failed because the service was down still shows.
+ */
 export async function recentErrors(db: Db): Promise<{ ok: true; rows: ErrorEvent[] } | { ok: false }> {
   let rows: ErrorEvent[] = [];
   const check = await timed(async () => {
-    const { data, error } = await db.from("proposal_events").select("id, type, message, created_at, proposal_id").eq("status", "error").order("created_at", { ascending: false }).limit(10);
+    const { data, error } = await db
+      .from("proposal_events")
+      .select("id, type, message, created_at, proposal_id, detail")
+      .eq("status", "error")
+      .order("created_at", { ascending: false })
+      .limit(60);
     if (error) return { state: "down", summary: error.message };
-    rows = (data ?? []) as ErrorEvent[];
+    rows = ((data ?? []) as (ErrorEvent & { detail?: { reason?: string } | null })[])
+      .filter((e) => !isWrongPassword(e))
+      .slice(0, 10)
+      .map(({ id, type, message, created_at, proposal_id }) => ({ id, type, message, created_at, proposal_id }));
     return { state: "ok", summary: "" };
   });
   return check.state === "ok" ? { ok: true, rows } : { ok: false };

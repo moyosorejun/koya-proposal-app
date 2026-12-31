@@ -17,6 +17,7 @@ import {
   checkStuck,
   loggingFailures,
   recentErrors,
+  wrongPasswordCount,
   type Check,
   type CheckState,
 } from "@/lib/health";
@@ -74,7 +75,7 @@ async function Checks() {
   }
   const noDb: Check = { state: "down", summary: "The server is missing its database settings (names under Settings)." };
 
-  const [database, auth, smtp, heartbeat, stuck, errors, logFails, flags] = await Promise.all([
+  const [database, auth, smtp, heartbeat, stuck, errors, logFails, wrongPasswords, flags] = await Promise.all([
     db ? checkDatabase(db) : noDb,
     checkAuth(),
     checkSmtp(),
@@ -82,6 +83,7 @@ async function Checks() {
     db ? checkStuck(db) : noDb,
     db ? recentErrors(db) : ({ ok: false } as const),
     db ? loggingFailures(db) : ({ ok: false } as const),
+    db ? wrongPasswordCount(db) : null,
     db ? armedFlags(db).catch(() => null) : null,
   ]);
   const claude = checkClaudeConfig();
@@ -157,6 +159,11 @@ async function Checks() {
       </Card>
 
       <Card title="Last 10 errors">
+        {wrongPasswords !== null && (
+          <p className="mb-2 text-[13px] text-soft">
+            Not listed: {wrongPasswords} {wrongPasswords === 1 ? "sign-in" : "sign-ins"} with a wrong email or password in the last 24 hours.
+          </p>
+        )}
         {!errors.ok ? (
           <Alert title="The error log could not be read." action={<RefreshButton />}>
             Try again in a minute.

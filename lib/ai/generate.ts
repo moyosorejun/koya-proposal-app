@@ -80,7 +80,7 @@ export function describeAiError(err: unknown): { code: string; message: string }
   if (status === 401 || status === 403) {
     return { code: `http_${status}`, message: "AI service not configured, contact an admin. Nothing was charged." };
   }
-  if (status === 429) return { code: "http_429", message: "The AI service is busy (rate limit). Wait a minute, then click Retry." };
+  if (status === 429) return { code: "http_429", message: "The AI service is busy (rate limit). Wait a minute, then try again." };
   if (status && status >= 500) return { code: `http_${status}`, message: "The AI service had a temporary problem. Try again in a minute." };
   if (status === 400) return { code: "http_400", message: "The AI service refused the request. Check the intake for unusual content, then retry." };
   if (/timeout/i.test(name) || name === "AbortError") return { code: "timeout", message: "The AI service took too long to answer. Try again." };
@@ -202,7 +202,7 @@ export async function runStructured<T>(o: StructuredOptions<T>): Promise<Structu
   first.record.error_code = first.reply.stop_reason === "max_tokens" ? "max_tokens" : "malformed_json";
   // A reply cut off by max_tokens would be cut off again by a repair with the same cap: no second call.
   if (first.reply.stop_reason === "max_tokens") {
-    return { ok: false, errorCode: "max_tokens", message: "The AI answer was too long and was cut off. Shorten the intake or notes, then click Retry.", calls };
+    return { ok: false, errorCode: "max_tokens", message: "The AI answer was too long and was cut off. Shorten the intake or notes, then try again.", calls };
   }
   // Not enough time left for a repair to finish inside the budget: stop cleanly instead.
   if (deadlineAt - now() < REPAIR_MIN_MS) {

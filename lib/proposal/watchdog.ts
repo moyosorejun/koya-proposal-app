@@ -20,9 +20,9 @@ export const STUCK_AFTER_MS = 10 * 60 * 1000;
 export type WatchdogSource = "page" | "dashboard" | "cron" | "manual";
 export type WatchdogReport = { found: number; fixed: number; errors: string[] };
 
-const TIMED_OUT_GENERATE = "Timed out, please retry. The draft did not finish (the server stopped part-way). Nothing was saved; click Retry.";
+const TIMED_OUT_GENERATE = "Timed out, please retry. The draft did not finish (the server stopped part-way). Nothing was saved; click Retry generation.";
 const TIMED_OUT_SEND =
-  "The send stopped part-way (the server was stopped). The email may have gone out: check the koyaops Sent folder, then tick the confirmation and click Retry.";
+  "The send stopped part-way (the server was stopped). The email may have gone out: check the koyaops Sent folder, then click Retry send and tick the confirmation.";
 
 type StuckRow = { id: string; status: "generating" | "sending"; status_changed_at: string; approved_fingerprint: string | null };
 

@@ -21,17 +21,24 @@ export function useToastAction(
   const toast = useToast();
   // Kept in a ref so a new onSuccess on each render never changes the action itself.
   const after = useRef(onSuccess);
+  // The error this action showed last time: taken away as soon as it is tried again, so an old
+  // failure never sits beside a new success.
+  const lastError = useRef<number | null>(null);
   useEffect(() => {
     after.current = onSuccess;
   }, [onSuccess]);
   const wrapped = useCallback(
     async (prev: ActionState, formData: FormData): Promise<ActionState> => {
+      if (lastError.current !== null) {
+        toast.dismiss(lastError.current);
+        lastError.current = null;
+      }
       const result = await run(prev, formData);
       if (result.ok === true) {
         toast.show(result.message, "success");
         after.current?.();
       } else if (result.ok === false && errorToast) {
-        toast.show(result.message, "error");
+        lastError.current = toast.show(result.message, "error");
       }
       return result;
     },

@@ -7,6 +7,7 @@ import { Chip } from "@/components/ui/chip";
 import { Field } from "@/components/ui/field";
 import { PencilIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
+import { editState, keepMine as keepMineBase, startFromTheirs, type EditBase } from "@/lib/proposal/edit-guard";
 import type { UnitChange } from "@/lib/proposal/editor-view";
 import { editSectionAction } from "../actions";
 import { HistoryButton, type VersionView } from "./history-button";
@@ -59,11 +60,20 @@ export function SectionCard({
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(section.content);
+  // The version (and its text) this edit started from. The save is checked against THIS version, never
+  // the one the page shows now: the page refreshes after any action, and a refreshed version number
+  // under the old text once let a second Save overwrite a colleague's newer edit (E20, side-panel 12.1).
+  const [base, setBase] = useState<EditBase>({ version: section.version, content: section.content });
+  const [showTheirs, setShowTheirs] = useState(false);
+  const [copied, setCopied] = useState(false);
   const close = useCallback(() => setEditing(false), []);
   const [state, action, pending] = useToastAction(editSectionAction, close);
   const formRef = useRef<HTMLFormElement>(null);
   const headingId = `section-${section.key}`;
-  const dirty = editing && draft !== section.content;
+  const guard = editState(base, section, draft);
+  const dirty = editing && guard.dirty;
+  /** Someone saved a newer version while this edit was open: saving is paused until the person chooses. */
+  const stale = editing && guard.stale;
   const changed = useMemo(() => new Map(section.changedUnits.map((u) => [u.text, u.words])), [section.changedUnits]);
 
   // Unsaved text is never lost silently: closing the tab while editing asks first.
@@ -76,7 +86,32 @@ export function SectionCard({
 
   const startEditing = () => {
     setDraft(section.content);
+    setBase({ version: section.version, content: section.content });
+    setShowTheirs(false);
+    setCopied(false);
     setEditing(true);
+  };
+  /** Start again from the newer version (the person's own text is replaced, after a warning). */
+  const takeTheirs = () => {
+    if (dirty && !window.confirm("Replace your text with the newer version? Copy your text first if you want to keep it.")) return;
+    setDraft(section.content);
+    setBase(startFromTheirs(section));
+    setShowTheirs(false);
+  };
+  /** Keep this text and save it over the newer version, knowingly. History keeps theirs. */
+  const keepMine = () => {
+    if (!window.confirm(`Save your text over version ${section.version}? Their version stays in History, so it can be restored.`)) return;
+    setBase((b) => keepMineBase(b, section));
+    setShowTheirs(false);
+  };
+  const copyMine = async () => {
+    try {
+      await navigator.clipboard.writeText(draft);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+      window.alert("Copying was blocked by the browser. Select the text in the box and copy it by hand.");
+    }
   };
   const cancel = () => {
     if (dirty && !window.confirm("Discard your changes to this section?")) return;
@@ -169,7 +204,33 @@ export function SectionCard({
         >
           <input type="hidden" name="proposalId" value={proposalId} />
           <input type="hidden" name="sectionId" value={section.id} />
-          <input type="hidden" name="version" value={section.version} />
+          <input type="hidden" name="version" value={guard.versionToSend} />
+          {stale && (
+            <div role="alert" className="flex flex-col gap-3 rounded-control border border-sun/40 bg-sun-tint p-4 text-[14px] text-ink">
+              <p>
+                <b className="font-semibold">Someone saved a newer version (v{section.version}) while you were editing.</b> Saving is paused so their change is not overwritten. Your text is still in the box.
+              </p>
+              {showTheirs && (
+                <div className="max-h-72 overflow-auto rounded-control border border-line bg-surface px-4 py-3">
+                  <MarkdownView source={section.content} />
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" size="sm" onClick={() => setShowTheirs((v) => !v)}>
+                  {showTheirs ? "Hide their version" : "Show their version"}
+                </Button>
+                <Button variant="secondary" size="sm" onClick={copyMine}>
+                  {copied ? "Copied" : "Copy my text"}
+                </Button>
+                <Button variant="secondary" size="sm" onClick={takeTheirs}>
+                  Start from their version
+                </Button>
+                <Button variant="secondary" size="sm" onClick={keepMine}>
+                  Save mine over theirs
+                </Button>
+              </div>
+            </div>
+          )}
           <Field
             multiline
             name="content"
@@ -183,13 +244,13 @@ export function SectionCard({
             autoFocus
             className="[&_textarea]:font-mono [&_textarea]:text-[14px] [&_textarea]:leading-relaxed"
           />
-          {state.ok === false && !pending && (
+          {state.ok === false && !pending && !stale && (
             <p role="alert" className="text-sm font-medium text-bad-ink">
-              {state.message} Your text is still here, so you can copy it before reloading.
+              {state.message} Your text is still here.
             </p>
           )}
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="submit" pending={pending} pendingLabel="Saving..." disabled={!dirty}>
+            <Button type="submit" pending={pending} pendingLabel="Saving..." disabled={!dirty || stale}>
               Save
             </Button>
             <Button variant="secondary" onClick={cancel} disabled={pending}>

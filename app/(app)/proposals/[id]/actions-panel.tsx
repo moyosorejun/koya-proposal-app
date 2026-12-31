@@ -98,6 +98,36 @@ function RecoverOrRetry({ proposalId, reason, reasonId }: { proposalId: string; 
   );
 }
 
+/**
+ * Approve signs off the text the approver opened the page with. If the page refreshes with different
+ * text (the salesperson edited while it waited), Approve locks until the page is reloaded and read,
+ * so nobody approves words they never saw. The server also refuses a fingerprint that no longer
+ * matches the saved text (D7).
+ */
+function ApproveButton({ proposalId, reason, reasonId, fingerprint }: { proposalId: string; reason: string | null; reasonId: string; fingerprint: string }) {
+  const [seen] = useState(fingerprint);
+  const changed = seen !== fingerprint;
+  return (
+    <>
+      {changed && (
+        <Button variant="secondary" onClick={() => window.location.reload()} icon={<RotateIcon />}>
+          Text changed: reload to read it
+        </Button>
+      )}
+      <SimpleAction
+        proposalId={proposalId}
+        reason={reason ?? (changed ? "The proposal text changed while this page was open. Reload and read it before approving." : null)}
+        reasonId={reasonId}
+        label="Approve"
+        pendingLabel="Approving..."
+        run={approveAction}
+        icon={<CheckIcon />}
+        fields={{ reviewedFingerprint: seen }}
+      />
+    </>
+  );
+}
+
 function SimpleAction({
   proposalId,
   reason,
@@ -300,7 +330,7 @@ export function ActionsPanel({ proposalId, status, isOwner, isApprover, reasons,
     return (
       <div className="flex flex-wrap items-center gap-2">
         <RequestChanges proposalId={proposalId} reason={reasons.requestChanges} reasonId={reasonId} />
-        <SimpleAction proposalId={proposalId} reason={reasons.approve} reasonId={reasonId} label="Approve" pendingLabel="Approving..." run={approveAction} icon={<CheckIcon />} fields={{ reviewedFingerprint }} />
+        <ApproveButton proposalId={proposalId} reason={reasons.approve} reasonId={reasonId} fingerprint={reviewedFingerprint} />
       </div>
     );
   }

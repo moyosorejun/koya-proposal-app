@@ -44,6 +44,10 @@ export function HistoryButton({
 }) {
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState<number | null>(null);
+  // The version that was current when the person looked. Restore is checked against it, so a newer
+  // version saved while this window is open is never replaced unseen (same rule as Edit, side-panel 12.1).
+  const [seen, setSeen] = useState(currentVersion);
+  const newer = open && currentVersion !== seen;
   const close = useCallback(() => {
     setOpen(false);
     setShown(null);
@@ -52,7 +56,10 @@ export function HistoryButton({
 
   return (
     <>
-      <Button variant="ghost" size="sm" onClick={() => setOpen(true)} aria-label={`History of ${label}`} icon={<RotateIcon />}>
+      <Button variant="ghost" size="sm" onClick={() => {
+          setSeen(currentVersion);
+          setOpen(true);
+        }} aria-label={`History of ${label}`} icon={<RotateIcon />}>
         History
       </Button>
       <Dialog
@@ -62,6 +69,16 @@ export function HistoryButton({
         description={`${versions.length} saved ${versions.length === 1 ? "version" : "versions"}, newest first. Nothing is ever deleted: restoring saves the old text as a new version.`}
         className="max-w-2xl"
       >
+        {newer && (
+          <div role="alert" className="flex flex-wrap items-center gap-3 rounded-control border border-sun/40 bg-sun-tint px-3 py-2.5 text-[14px] text-ink">
+            <p className="flex-1">
+              <b className="font-semibold">A newer version (v{currentVersion}) was saved while this was open.</b> It is now marked Current. Look at it before restoring.
+            </p>
+            <Button variant="secondary" size="sm" onClick={() => setSeen(currentVersion)}>
+              I have checked it
+            </Button>
+          </div>
+        )}
         {versions.length === 0 ? (
           <p className="text-soft">No versions saved yet.</p>
         ) : (
@@ -94,8 +111,8 @@ export function HistoryButton({
                         <input type="hidden" name="proposalId" value={proposalId} />
                         <input type="hidden" name="sectionId" value={sectionId} />
                         <input type="hidden" name="restore" value={v.version} />
-                        <input type="hidden" name="version" value={currentVersion} />
-                        <Button type="submit" variant="secondary" size="sm" pending={pending} pendingLabel="Restoring...">
+                        <input type="hidden" name="version" value={seen} />
+                        <Button type="submit" variant="secondary" size="sm" pending={pending} pendingLabel="Restoring..." disabledReason={newer ? "A newer version was saved. Check it first." : null}>
                           Restore v{v.version}
                         </Button>
                       </form>

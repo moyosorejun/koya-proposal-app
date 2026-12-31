@@ -305,6 +305,7 @@ export async function saveTermAction(_prev: ActionState, formData: FormData): Pr
       body: z.string().max(2000),
       position: z.coerce.number().int(),
       active: z.boolean(),
+      expectedUpdatedAt: z.string().max(64).optional(),
     })
     .safeParse({
       id: formData.get("id") ?? "",
@@ -312,6 +313,7 @@ export async function saveTermAction(_prev: ActionState, formData: FormData): Pr
       body: formData.get("body") ?? "",
       position: formData.get("position"),
       active: formData.get("active") === "on",
+      expectedUpdatedAt: (formData.get("expectedUpdatedAt") as string | null) || undefined,
     });
   if (!input.success) return { ok: false, message: "The term could not be read. Reload the page and try again.", at: Date.now() };
   const r = await saveStandardTerm(createAdminClient(), auth.user, { ...input.data, id: input.data.id || null });

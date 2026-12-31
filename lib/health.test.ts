@@ -83,3 +83,18 @@ describe("checkStuck", () => {
     expect((await checkStuck(dbAnswering(() => ({ error: { message: "x" } })), NOW)).state).toBe("down");
   });
 });
+
+describe("recentErrors (side-panel finding 7)", () => {
+  it("leaves out wrong-password sign-ins but keeps a sign-in refused because the service was down", async () => {
+    const { recentErrors, isWrongPassword } = await import("./health");
+    const rows = [
+      { id: "1", type: "sign_in_failed", message: "Sign-in failed (invalid credentials).", created_at: "2027-01-02T12:00:00Z", proposal_id: null, detail: { reason: "invalid_credentials" } },
+      { id: "2", type: "sign_in_failed", message: "Sign-in failed (auth unavailable).", created_at: "2027-01-02T11:59:00Z", proposal_id: null, detail: { reason: "auth_unavailable" } },
+      { id: "3", type: "email_failed", message: "Gmail refused.", created_at: "2027-01-02T11:58:00Z", proposal_id: "p1", detail: null },
+    ];
+    const r = await recentErrors(dbAnswering(() => ({ data: rows, error: null })));
+    expect(r.ok && r.rows.map((e) => e.id)).toEqual(["2", "3"]);
+    expect(r.ok && "detail" in r.rows[0]).toBe(false);
+    expect(isWrongPassword({ type: "edit_conflict", detail: { reason: "invalid_credentials" } })).toBe(false);
+  });
+});
