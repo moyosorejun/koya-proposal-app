@@ -102,6 +102,10 @@ describe("isPublicPath (proxy)", () => {
     ["/px", false],
     ["/auth/sign-out", true],
     ["/auth/sign-outx", false],
+    ["/api/cron/watchdog", true],
+    ["/api/cron/watchdogx", false],
+    ["/api/cron", false],
+    ["/api/cron/other", false],
   ])("%s -> %s", (path, expected) => {
     expect(isPublicPath(path)).toBe(expected);
   });

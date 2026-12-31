@@ -13,6 +13,8 @@ import { RefreshButton } from "@/components/ui/refresh-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusChip } from "@/components/ui/status-chip";
 import { requireUser } from "@/lib/auth";
+import { recoverStuckQuietly } from "@/lib/proposal/watchdog";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { cn } from "@/lib/cn";
 import { clientEmailSubject } from "@/lib/email/client-email";
 import { pdfFilename } from "@/lib/pdf/proposal-pdf";
@@ -98,6 +100,9 @@ async function Editor({ params }: { params: Params }) {
 
   // Read as the signed-in user (RLS read policies, D17): the page can never write.
   const db = await createClient();
+  // The stuck check for this proposal (A20): a crash or a stopped function is repaired before the
+  // page decides what to show, so Retry is offered instead of a spinner that never ends. Never throws.
+  await recoverStuckQuietly(createAdminClient, { source: "page", proposalId: id });
   const { data: p, error } = await db
     .from("proposals")
     .select(

@@ -15,6 +15,8 @@ import { Skeleton, SkeletonRows } from "@/components/ui/skeleton";
 import { StatusChip } from "@/components/ui/status-chip";
 import { WaitingStrip } from "@/components/ui/waiting-strip";
 import { requireUser } from "@/lib/auth";
+import { recoverStuckQuietly } from "@/lib/proposal/watchdog";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { cn } from "@/lib/cn";
 import {
   figures,
@@ -97,6 +99,8 @@ async function Dashboard({ searchParams }: { searchParams: SearchParams }) {
   const firstName = user.fullName.trim().split(/\s+/)[0] || user.fullName;
   const today = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone });
 
+  // The stuck check across all proposals (A20). Cheap when nothing is stuck; never throws.
+  await recoverStuckQuietly(createAdminClient, { source: "dashboard" });
   const data = await loadDashboard();
 
   const header = (

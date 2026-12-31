@@ -8,9 +8,10 @@ import { createServerClient } from "@supabase/ssr";
 import { supabasePublicEnv } from "@/lib/env.public";
 
 /** Paths anyone may open without signing in. /p/ is the client proposal view (token link).
- *  /auth/sign-out must work even when the session has already ended. */
+ *  /auth/sign-out must work even when the session has already ended.
+ *  /api/cron/watchdog is called by Vercel, not a person: it checks its own secret (exact path only). */
 export function isPublicPath(pathname: string): boolean {
-  return pathname === "/login" || pathname === "/auth/sign-out" || pathname.startsWith("/p/");
+  return pathname === "/login" || pathname === "/auth/sign-out" || pathname === "/api/cron/watchdog" || pathname.startsWith("/p/");
 }
 
 export async function updateSession(request: NextRequest) {
