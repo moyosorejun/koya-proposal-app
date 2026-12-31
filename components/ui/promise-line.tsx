@@ -13,7 +13,7 @@ export function PromiseLine({ className }: { className?: string }) {
         <StampIcon size={13} />
       </span>
       <span>
-        The Koya sales team&rsquo;s proposal tool. Claude drafts, and <b className="font-semibold text-ink">nothing reaches a client until an approver signs it off.</b>
+        Koya Talent&rsquo;s proposal tool. Claude drafts, and <b className="font-semibold text-ink">nothing reaches a client until an approver signs it off.</b>
       </span>
     </p>
   );

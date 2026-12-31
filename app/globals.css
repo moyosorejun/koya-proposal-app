@@ -258,7 +258,7 @@ dialog::backdrop {
   --rail-w: 320px;
 }
 html[data-nav="collapsed"] {
-  --nav-w: 68px;
+  --nav-w: 80px;
   --rail-w: 380px;
 }
 html[data-nav="collapsed"] .app-sidebar .nav-text {
@@ -271,7 +271,4 @@ html[data-nav="collapsed"] .app-sidebar .nav-center {
 }
 html[data-nav="collapsed"] .app-sidebar .nav-stack {
   flex-direction: column;
-}
-html[data-nav="collapsed"] .app-sidebar .nav-flip {
-  transform: rotate(180deg);
 }

@@ -18,8 +18,14 @@ export function SignOutButton() {
         }
       }}
     >
-      <button type="submit" aria-label="Sign out" title="Sign out" className="grid size-8 place-items-center rounded-control text-faint hover:bg-hover hover:text-ink">
-        <LogOutIcon />
+      {/* Icon with its name underneath, so it is easy to find even with the sidebar collapsed (Mo, 31 Dec). */}
+      <button
+        type="submit"
+        title="Sign out"
+        className="flex flex-col items-center gap-0.5 rounded-control px-1.5 py-1 text-[11.5px] leading-none font-semibold text-soft hover:bg-hover hover:text-ink"
+      >
+        <LogOutIcon size={17} />
+        <span>Sign out</span>
       </button>
     </form>
   );

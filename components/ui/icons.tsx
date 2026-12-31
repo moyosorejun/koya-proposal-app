@@ -135,6 +135,14 @@ export const LogOutIcon = (p: IconProps) => (
   </Svg>
 );
 
+/** A panel with its left column marked: the usual "show or hide the sidebar" icon. */
+export const SidebarIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="2.5" />
+    <path d="M9 4v16" />
+  </Svg>
+);
+
 export const ArrowRightIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M5 12h14M13 6l6 6-6 6" />

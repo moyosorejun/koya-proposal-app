@@ -55,9 +55,13 @@ function SidebarBody({ inSheet = false }: { inSheet?: boolean }) {
   return (
     <>
       {!inSheet && (
-        <Link href="/proposals" aria-label="Koya Proposals, go to proposals" className="nav-center mb-[22px] flex rounded-control px-2 pt-0.5">
-          <Wordmark />
-        </Link>
+        // Logo and the collapse switch share the top row; collapsed, they stack (logo above the switch).
+        <div className="nav-stack mb-[22px] flex items-center justify-between gap-2 px-1 pt-0.5">
+          <Link href="/proposals" aria-label="Koya Proposals, go to proposals" className="flex min-w-0 rounded-control px-1">
+            <Wordmark />
+          </Link>
+          <SidebarToggle />
+        </div>
       )}
       <ButtonLink href="/proposals/new" aria-label="New proposal" title="New proposal" className="mx-1 mb-[18px]">
         <PlusIcon /> <span className="nav-text">New proposal</span>
@@ -105,11 +109,8 @@ async function SidebarUser() {
   return (
     <>
       <NavLinks items={navItemsFor(user, { approvals })} />
-      {/* Desktop only: the mobile menu sheet reuses this body and has its own close button. */}
-      <div className="mt-auto hidden pb-2 md:block">
-        <SidebarToggle />
-      </div>
-      <div className="nav-stack mt-auto flex items-center gap-2.5 border-t border-line px-2 pt-3 md:mt-0">
+      {/* The account row never hides: collapsed, it stacks the initials above Sign out (Mo, 31 Dec). */}
+      <div className="nav-stack mt-auto flex items-center gap-2.5 border-t border-line px-1 pt-3">
         {user ? (
           <>
             <Initials name={user.fullName} role={user.role} />
