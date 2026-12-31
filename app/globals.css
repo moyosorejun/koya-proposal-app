@@ -40,6 +40,9 @@
   --color-v-mint-ink: #24654a;
   --color-v-lilac: #f1eef9;
   --color-v-lilac-ink: #5a4a9c;
+  /* Activity log dots (Mo, 31 Dec): colour says what kind of step it was. Decorative; the text says it too. */
+  --color-dot-ok: #2e9e68;
+  --color-dot-info: #3a86d0;
 
   --font-sans: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
   /* Newsreader: page titles and the proposal document (the tool itself stays in Hanken Grotesk). */

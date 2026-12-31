@@ -598,7 +598,8 @@ async function Editor({ params }: { params: Params }) {
                 {comments.map((c) => {
                   const author = people.get(c.author_id);
                   return (
-                    <li key={c.id}>
+                    // A soft lilac card, so reviewers' comments stand apart from the rest of the panel (Mo, 31 Dec).
+                    <li key={c.id} className="rounded-stat border border-v-lilac-ink/15 bg-v-lilac px-3.5 py-3">
                       <div className="flex items-center gap-2 text-[14px]">
                         <Initials name={author?.name ?? "?"} role={author?.role} size="sm" />
                         <b className="font-semibold text-ink">{author?.name ?? "Former user"}</b>
@@ -606,7 +607,7 @@ async function Editor({ params }: { params: Params }) {
                           {author ? ROLE_WORD[author.role] : ""} · {relativeTime(c.created_at, now, timeZone)}
                         </span>
                       </div>
-                      <p className="mt-1 ml-8 whitespace-pre-line text-ink">{c.body}</p>
+                      <p className="mt-1.5 ml-8 whitespace-pre-line text-ink">{c.body}</p>
                     </li>
                   );
                 })}
@@ -685,12 +686,16 @@ type EventRow = { id: string; type: string; status: string; message: string; cre
 
 function ActivityList({ events, now, timeZone, nameOf }: { events: EventRow[]; now: Date; timeZone: string; nameOf: (id: string | null | undefined) => string | undefined }) {
   return (
-    <ol className="flex flex-col">
+    <ol className="flex flex-col gap-1">
       {events.map((e) => (
-        <li key={e.id} className="flex items-start gap-2.5 py-[5px]">
+        <li key={e.id} className="flex items-start gap-3 py-[5px]">
+          {/* Green: a step that worked. Blue: a step starting or a note. Red: a failure (Mo, 31 Dec). */}
           <span
             aria-hidden="true"
-            className={cn("mt-[7px] size-1.5 shrink-0 rounded-full", e.status === "error" ? "bg-bad-ink" : e.status === "success" ? "bg-primary" : "bg-field")}
+            className={cn(
+              "mt-[7px] size-2.5 shrink-0 rounded-full ring-[3px]",
+              e.status === "error" ? "bg-bad-ink ring-bad" : e.status === "success" ? "bg-dot-ok ring-mint" : "bg-dot-info ring-blue-tint",
+            )}
           />
           <div className="min-w-0 flex-1">
             <p className={cn("text-ink", e.status === "error" && "text-bad-ink")}>
