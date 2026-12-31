@@ -12,6 +12,8 @@ export type MailMessage = {
   subject: string;
   text: string;
   html: string;
+  /** Replies go to this address (the salesperson who owns the proposal), not the shared koyaops inbox. */
+  replyTo?: string;
   attachments?: { filename: string; content: Buffer; contentType: string }[];
 };
 
@@ -46,6 +48,7 @@ export async function sendMail(msg: MailMessage): Promise<MailResult> {
           subject: msg.subject,
           text: msg.text,
           html: msg.html,
+          replyTo: msg.replyTo,
           attachments: msg.attachments,
         }),
       { retries: 2, isRetryable: (err) => classifySmtpError(err).retryable },

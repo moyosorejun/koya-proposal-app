@@ -11,7 +11,7 @@ import { sendMail } from "@/lib/email/send";
 import { loadClientView } from "./client-view";
 import { contentFingerprint } from "./fingerprint";
 import { SECTION_KEYS } from "./sections";
-import { answerGap, approveProposal, dismissFactFlag, editSection, regenerateSection, restoreVersion, sendToClient, submitForApproval, type Db } from "./service";
+import { answerGap, approveProposal, dismissFactFlag, editSection, manageClientLink, regenerateSection, restoreVersion, sendToClient, submitForApproval, type Db } from "./service";
 
 type Call = { table: string; op: "select" | "update" | "insert" | "delete"; values?: Record<string, unknown>; filters: Array<[string, string, unknown]> };
 type Reply = { data?: unknown; error?: { message: string } | null; count?: number };
@@ -487,5 +487,53 @@ describe("restore and gap answers (A7, E19, D43, E3)", () => {
     expect((await answerGap(db, owner, "p1", "sec-5", 1, { raw: "[Needs input: price]", index: 3 }, "£9,000")).ok).toBe(false);
     expect((await answerGap(db, owner, "p1", "sec-5", 1, { raw: "[Needs input: price]", index: 11 }, "[Needs input: later]")).ok).toBe(false);
     expect(calls.some((c) => c.op === "update")).toBe(false);
+  });
+});
+
+describe("client link controls (A12, E33)", () => {
+  const world = (status = "sent", over: Record<string, unknown> = {}) =>
+    fakeDb((c) => {
+      if (c.table === "proposals" && c.op === "select") return { data: proposal({ status, approved_fingerprint: FP, share_token: "t".repeat(43), ...over }) };
+      if (c.op === "update") return { data: [{ id: "p1" }] };
+      return {};
+    });
+
+  it("revokes only a sent link that is still active", async () => {
+    const { db, calls } = world();
+    expect((await manageClientLink(db, owner, "p1", "revoke")).message).toBe("Link revoked");
+    const upd = calls.find((c) => c.op === "update")!;
+    expect(upd.values).toEqual({ share_revoked: true });
+    expect(upd.filters).toEqual(expect.arrayContaining([["eq", "status", "sent"], ["eq", "share_revoked", false]]));
+  });
+
+  it("extends the link 30 days from now", async () => {
+    const { db, calls } = world("sent", { expires_at: "2027-01-01T00:00:00Z" });
+    expect((await manageClientLink(db, approver, "p1", "extend")).ok).toBe(true);
+    const until = Date.parse(String(calls.find((c) => c.op === "update")!.values?.expires_at));
+    expect(until - Date.now()).toBeGreaterThan(29.9 * 24 * 3600 * 1000);
+  });
+
+  it("is refused before sending and for other salespeople", async () => {
+    const a = world("approved");
+    expect((await manageClientLink(a.db, owner, "p1", "revoke")).ok).toBe(false);
+    const b = world();
+    expect((await manageClientLink(b.db, { ...owner, id: "s2" }, "p1", "revoke")).ok).toBe(false);
+    expect([...a.calls, ...b.calls].some((c) => c.op === "update")).toBe(false);
+  });
+});
+
+describe("client replies reach the salesperson", () => {
+  it("sets Reply-To to the owner's login email", async () => {
+    const { db } = fakeDb((c) => {
+      if (c.table === "proposals" && c.op === "update") return { data: [{ id: "p1" }] };
+      if (c.table === "proposals") return { data: proposal({ status: "approved", approved_fingerprint: FP }) };
+      if (c.table === "proposal_sections") return { data: sections };
+      if (c.table === "deliveries" && c.op === "insert") return { data: { id: "d1" } };
+      if (c.table === "deliveries") return { data: [] };
+      return {};
+    });
+    (db as unknown as { auth: unknown }).auth = { admin: { getUserById: async () => ({ data: { user: { email: "jordan@koya.test" } } }) } };
+    expect((await sendToClient(db, approver, "p1", { appBaseUrl: "https://x.test" })).ok).toBe(true);
+    expect(vi.mocked(sendMail).mock.calls[0][0]).toMatchObject({ replyTo: "jordan@koya.test", to: "koyaops+client@gmail.com" });
   });
 });

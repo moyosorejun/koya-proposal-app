@@ -15,6 +15,7 @@ import {
   createProposal,
   dismissFactFlag,
   editSection,
+  manageClientLink,
   generateDraft,
   regenerateSection,
   requestChanges,
@@ -206,4 +207,16 @@ export async function sendAction(_prev: ActionState, formData: FormData): Promis
   }
   const confirmedNotSent = formData.get("confirmNotSent") === "yes";
   return done(await sendToClient(createAdminClient(), s.user, id.data, { appBaseUrl, confirmedNotSent }), id.data);
+}
+
+// ------------------------------------------------------------------ client link (A12, E33)
+
+export async function clientLinkAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await signedIn();
+  if (s.error) return s.error;
+  const input = z
+    .object({ proposalId: uuid, op: z.enum(["revoke", "restore", "extend"]) })
+    .safeParse({ proposalId: formData.get("proposalId"), op: formData.get("op") });
+  if (!input.success) return { ok: false, message: "The request could not be read. Reload the page and try again.", at: Date.now() };
+  return done(await manageClientLink(createAdminClient(), s.user, input.data.proposalId, input.data.op), input.data.proposalId);
 }

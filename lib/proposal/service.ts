@@ -22,7 +22,7 @@ import { pdfFilename, renderProposalPdf } from "@/lib/pdf/proposal-pdf";
 import { contentFingerprint } from "./fingerprint";
 import { fillPlaceholders, formatCallDate, type NameFacts } from "./placeholders";
 import { commentHasSubstance } from "./comment-reasons";
-import { canApprove, canDismissFlag, canRegenerate, changesUnanswered, canEdit, canGenerate, canRequestChanges, canSend, canSubmit, type Actor, type ProposalFacts } from "./rules";
+import { canApprove, canDismissFlag, canManageLink, canRegenerate, changesUnanswered, canEdit, canGenerate, canRequestChanges, canSend, canSubmit, type Actor, type ProposalFacts } from "./rules";
 import { checkText, keyOf, newFactKeys } from "./fact-check";
 import { countFlags, flagsFor, loadFactContext, type SectionFlags } from "./fact-context";
 import { answerMarker, findNeedsInput, isSectionKey, SECTION_KEYS, sectionPosition, type SectionKey } from "./sections";
@@ -943,6 +943,17 @@ export async function requestChanges(db: Db, user: CurrentUser, proposalId: stri
 
 // ---------------------------------------------------------------- send
 
+/** The owning salesperson's login email, so the client's reply reaches a person. Missing is not an error. */
+async function ownerEmail(db: Db, userId: string): Promise<string | undefined> {
+  try {
+    const { data } = await db.auth.admin.getUserById(userId);
+    const email = data?.user?.email;
+    return email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function sendToClient(
   db: Db,
   user: CurrentUser,
@@ -1055,8 +1066,10 @@ export async function sendToClient(
   // 2. The email (template from the brief, R7).
   const link = `${options.appBaseUrl.replace(/\/+$/, "")}/p/${token}`;
   const emailInput = { clientName: p.client_name, companyName: p.company_name, salespersonName: p.salesperson_name, proposalLink: link };
+  const replyTo = await ownerEmail(db, p.created_by);
   const mail = await sendMail({
     to: p.client_email,
+    replyTo,
     subject: clientEmailSubject(emailInput),
     text: clientEmailText(emailInput),
     html: clientEmailHtml(emailInput),
@@ -1091,4 +1104,48 @@ export async function sendToClient(
     return log.result({ ok: true, message: "Sent, but the status could not be updated. Reload the page; do not send again." });
   }
   return log.result({ ok: true, message: "Sent" });
+}
+
+// ---------------------------------------------------------------- client link (A12, A25, E33, E45)
+
+export type LinkOp = "revoke" | "restore" | "extend";
+
+export async function manageClientLink(db: Db, user: CurrentUser, proposalId: string, op: LinkOp): Promise<Result> {
+  const log = new Log(proposalId, user.id);
+  const p = await loadProposal(db, proposalId);
+  if (!p) return { ok: false, message: "This proposal does not exist." };
+  const refusal = canManageLink(actorOf(user), factsOf(p));
+  if (refusal) {
+    await log.event({ type: "link_change_refused", status: "info", message: refusal, detail: { op } });
+    return log.result({ ok: false, message: refusal });
+  }
+
+  if (op === "revoke") {
+    const { data, error } = await db.from("proposals").update({ share_revoked: true }).eq("id", proposalId).eq("status", "sent").eq("share_revoked", false).select("id");
+    if (error) return { ok: false, message: "The link could not be revoked (database error). Try again." };
+    if (!data || data.length === 0) return { ok: true, message: "The link was already revoked." };
+    await log.event({ type: "link_revoked", status: "success", message: `${user.fullName} revoked the client link. The client now sees "This link is no longer active".` });
+    return log.result({ ok: true, message: "Link revoked" });
+  }
+
+  if (op === "restore") {
+    const { data, error } = await db.from("proposals").update({ share_revoked: false }).eq("id", proposalId).eq("status", "sent").eq("share_revoked", true).select("id");
+    if (error) return { ok: false, message: "The link could not be restored (database error). Try again." };
+    if (!data || data.length === 0) return { ok: true, message: "The link was already active." };
+    const expired = p.expires_at ? Date.parse(p.expires_at) <= Date.now() : false;
+    await log.event({ type: "link_restored", status: "success", message: `${user.fullName} restored the client link.${expired ? " It has expired, so extend it too." : ""}` });
+    return log.result({ ok: true, message: expired ? "Link restored, but it has expired: extend it so the client can open it." : "Link restored" });
+  }
+
+  // Extend: open for LINK_LIFETIME_DAYS from now. The same link keeps working; nothing is re-sent.
+  const expires = new Date(Date.now() + LINK_LIFETIME_DAYS * 24 * 60 * 60 * 1000);
+  const { data, error } = await db.from("proposals").update({ expires_at: expires.toISOString() }).eq("id", proposalId).eq("status", "sent").select("id");
+  if (error || !data || data.length === 0) return { ok: false, message: "The link could not be extended. Reload and try again." };
+  await log.event({
+    type: "link_extended",
+    status: "success",
+    message: `${user.fullName} extended the client link until ${formatCallDate(expires.toISOString().slice(0, 10))}.${p.share_revoked ? " It is still revoked; restore it for the client to open it." : ""}`,
+    detail: { expires_at: expires.toISOString(), previous: p.expires_at },
+  });
+  return log.result({ ok: true, message: `Link open until ${formatCallDate(expires.toISOString().slice(0, 10))}` });
 }

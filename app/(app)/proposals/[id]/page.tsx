@@ -22,12 +22,13 @@ import { contentFingerprint } from "@/lib/proposal/fingerprint";
 import { formatCallDate } from "@/lib/proposal/placeholders";
 import { countFlags, flagsFor, loadFactContext, type FactContext } from "@/lib/proposal/fact-context";
 import { LOCK_WINDOW_MS } from "@/lib/proposal/editor-view";
-import { canApprove, canDismissFlag, canRegenerate, changesUnanswered, canEdit, canGenerate, canRequestChanges, canSend, canSubmit } from "@/lib/proposal/rules";
+import { canApprove, canDismissFlag, canManageLink, canRegenerate, changesUnanswered, canEdit, canGenerate, canRequestChanges, canSend, canSubmit } from "@/lib/proposal/rules";
 import { DOCUMENT_LAYOUT, findNeedsInput, gapMarkers, SECTION_KEYS, SECTION_LABELS, type SectionKey } from "@/lib/proposal/sections";
 import { isProposalStatus, type ProposalStatus } from "@/lib/status";
 import { createClient } from "@/lib/supabase/server";
 import { viewerTimeZone } from "@/lib/time-zone-server";
 import { ActionsPanel } from "./actions-panel";
+import { ClientLink } from "./client-link";
 import { ContentsMenu, type ContentsItem } from "./contents-menu";
 import { FactCheckPanel } from "./fact-check-panel";
 import { GapAnswers } from "./gap-answers";
@@ -96,7 +97,7 @@ async function Editor({ params }: { params: Params }) {
   const { data: p, error } = await db
     .from("proposals")
     .select(
-      "id, created_by, client_name, client_email, company_name, date_of_call, salesperson_name, intake, status, status_changed_at, approved_by, approved_at, share_token, sent_at, expires_at, first_viewed_at, view_count, last_error, created_at",
+      "id, created_by, client_name, client_email, company_name, date_of_call, salesperson_name, intake, status, status_changed_at, approved_by, approved_at, share_token, share_revoked, sent_at, expires_at, first_viewed_at, view_count, last_error, created_at",
     )
     .eq("id", id)
     .maybeSingle();
@@ -115,7 +116,7 @@ async function Editor({ params }: { params: Params }) {
 
   const [sectionsRes, eventsRes, commentsRes, deliveriesRes, profilesRes, genRes] = await Promise.all([
     db.from("proposal_sections").select("id, key, content, current_version, position, updated_at, locked_at").eq("proposal_id", id).order("position"),
-    db.from("proposal_events").select("id, type, status, message, created_at, actor_id").eq("proposal_id", id).order("created_at", { ascending: false }).limit(80),
+    db.from("proposal_events").select("id, type, status, message, created_at, actor_id").eq("proposal_id", id).order("created_at", { ascending: false }).limit(500),
     db.from("approval_comments").select("id, body, created_at, author_id").eq("proposal_id", id).order("created_at", { ascending: false }),
     db.from("deliveries").select("status, created_at").eq("proposal_id", id).order("created_at", { ascending: false }).limit(1),
     db.from("profiles").select("id, full_name, role"),
@@ -458,6 +459,17 @@ async function Editor({ params }: { params: Params }) {
                     </li>
                   ))}
               </ul>
+            </RailBlock>
+          )}
+
+          {status === "sent" && (
+            <RailBlock title="Client link">
+              <ClientLink
+                proposalId={id}
+                state={p.share_revoked ? "revoked" : p.expires_at && Date.parse(p.expires_at) <= now.getTime() ? "expired" : "active"}
+                until={p.expires_at ? fmtDate(p.expires_at) : null}
+                canManage={canManageLink(actor, facts)}
+              />
             </RailBlock>
           )}
 
