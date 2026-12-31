@@ -89,8 +89,22 @@ export function hasTyping(saved: Record<string, string>, defaults: Record<string
   return Object.entries(saved).some(([k, v]) => v.trim() !== "" && v.trim() !== (defaults[k] ?? "").trim());
 }
 
-/** The draft kept in this browser tab (sessionStorage) so a reload does not lose the typing. */
-export const DRAFT_KEY = "koya:intake-draft:v1";
+/** The draft kept in this browser tab (sessionStorage) so a reload does not lose the typing.
+ *  One per signed-in user, so a draft never appears for the next person who signs in on the same tab. */
+export const DRAFT_PREFIX = "koya:intake-draft:";
+export function draftKey(userId: string): string {
+  return `${DRAFT_PREFIX}v2:${userId}`;
+}
+
+/** Removes every intake draft in this tab, including the old shared v1 one: on sign out and after Generate succeeds. */
+export function clearDrafts(storage: Pick<Storage, "length" | "key" | "removeItem">): void {
+  const keys: string[] = [];
+  for (let i = 0; i < storage.length; i++) {
+    const k = storage.key(i);
+    if (k?.startsWith(DRAFT_PREFIX)) keys.push(k);
+  }
+  keys.forEach((k) => storage.removeItem(k));
+}
 
 /** Reads a saved draft defensively: anything that is not a flat object of strings is ignored. */
 export function parseDraft(raw: string | null): Record<string, string> | null {

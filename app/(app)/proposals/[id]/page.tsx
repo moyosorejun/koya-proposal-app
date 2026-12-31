@@ -33,6 +33,7 @@ import { ContentsMenu, type ContentsItem } from "./contents-menu";
 import { FactCheckPanel } from "./fact-check-panel";
 import { GapAnswers } from "./gap-answers";
 import { AutoRefresh, SinceSeconds } from "./live-status";
+import { ClearIntakeDraft } from "@/components/clear-intake-draft";
 import { SectionCard, type SectionView } from "./section-card";
 
 export const metadata: Metadata = { title: "Proposal | Koya Proposals" };
@@ -53,9 +54,12 @@ const NEXT_STEP_ID = "next-step-note";
 
 export default function ProposalPage({ params }: { params: Params }) {
   return (
-    <Suspense fallback={<EditorSkeleton />}>
-      <Editor params={params} />
-    </Suspense>
+    <>
+      <ClearIntakeDraft />
+      <Suspense fallback={<EditorSkeleton />}>
+        <Editor params={params} />
+      </Suspense>
+    </>
   );
 }
 

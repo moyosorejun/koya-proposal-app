@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FIELD_EXAMPLES, FIELD_HINTS, INTAKE_FIELDS } from "./intake";
-import { filledCount, firstStepWithError, hasTyping, parseDraft, readiness, STEPS, stepOf, validateStep } from "./intake-steps";
+import { clearDrafts, draftKey, filledCount, firstStepWithError, hasTyping, parseDraft, readiness, STEPS, stepOf, validateStep } from "./intake-steps";
 
 const NOW = new Date("2026-12-30T12:00:00Z");
 const good = {
@@ -112,5 +112,27 @@ describe("fixes from the 31 Dec side-panel test", () => {
     expect(hasTyping({ salesperson_name: " Jordan Ellis ", client_name: "  " }, defaults)).toBe(false);
     expect(hasTyping({ salesperson_name: "Jordan Ellis", client_name: "Priya" }, defaults)).toBe(true);
     expect(hasTyping({ salesperson_name: "Sam Lee" }, defaults)).toBe(true);
+  });
+});
+
+describe("intake drafts are per person (side-panel finding, 31 Dec)", () => {
+  function store(entries: Record<string, string>) {
+    const m = new Map(Object.entries(entries));
+    return {
+      get length() { return m.size; },
+      key: (i: number) => [...m.keys()][i] ?? null,
+      removeItem: (k: string) => void m.delete(k),
+      keys: () => [...m.keys()],
+    };
+  }
+
+  it("gives each signed-in user their own key", () => {
+    expect(draftKey("ada")).not.toBe(draftKey("jordan"));
+  });
+
+  it("clears every intake draft, including the old shared one, and nothing else", () => {
+    const s = store({ [draftKey("ada")]: "{}", [draftKey("jordan")]: "{}", "koya:intake-draft:v1": "{}", "other:thing": "x" });
+    clearDrafts(s);
+    expect(s.keys()).toEqual(["other:thing"]);
   });
 });

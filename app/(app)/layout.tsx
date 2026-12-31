@@ -5,7 +5,8 @@ import { navItemsFor } from "@/components/shell/nav-items";
 import { TimeZoneSync } from "@/components/shell/time-zone-sync";
 import { NavLinks, NavLinksStatic } from "@/components/shell/nav-links";
 import { ButtonLink } from "@/components/ui/button";
-import { LogOutIcon, PlusIcon } from "@/components/ui/icons";
+import { PlusIcon } from "@/components/ui/icons";
+import { SignOutButton } from "@/components/shell/sign-out-button";
 import { Initials } from "@/components/ui/person";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToastProvider } from "@/components/ui/toast";
@@ -110,11 +111,7 @@ async function SidebarUser() {
         ) : (
           <p className="min-w-0 flex-1 truncate text-[13px] text-soft">{state.status === "no_profile" ? state.email : null}</p>
         )}
-        <form method="post" action="/auth/sign-out">
-          <button type="submit" aria-label="Sign out" title="Sign out" className="grid size-8 place-items-center rounded-control text-faint hover:bg-hover hover:text-ink">
-            <LogOutIcon />
-          </button>
-        </form>
+        <SignOutButton />
       </div>
     </>
   );

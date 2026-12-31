@@ -9,7 +9,7 @@ import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, ZapIcon } from "@/compone
 import { useElapsedSeconds } from "@/components/ui/use-elapsed";
 import { cn } from "@/lib/cn";
 import { FIELD_EXAMPLES, FIELD_HINTS, FIELD_LABELS, latestAllowedCallDate, LIMITS, REQUIRED_FIELDS, type FieldErrors, type IntakeField } from "@/lib/intake";
-import { DRAFT_KEY, filledCount, hasTyping, firstStepWithError, parseDraft, readiness, STEPS, validateStep, type FormField, type StepIndex } from "@/lib/intake-steps";
+import { draftKey, filledCount, hasTyping, firstStepWithError, parseDraft, readiness, STEPS, validateStep, type FormField, type StepIndex } from "@/lib/intake-steps";
 import { createAndGenerate, type IntakeState } from "../actions";
 import { DocumentUpload, type UploadedDoc } from "./document-upload";
 
@@ -25,11 +25,11 @@ const MULTILINE: FormField[] = ["client_needs_summary", "project_scope", "goals_
 
 export type TermPick = { id: string; label: string; body: string };
 
-export function IntakeForm({ defaultSalesperson, terms = [] }: { defaultSalesperson: string; terms?: TermPick[] }) {
+export function IntakeForm({ userId, defaultSalesperson, terms = [] }: { userId: string; defaultSalesperson: string; terms?: TermPick[] }) {
   const [state, formAction, pending] = useActionState(createAndGenerate, initial);
   const start = state.at ? state.values : { salesperson_name: defaultSalesperson };
   // A refused submit re-creates the form with the values the server sent back.
-  return <IntakeFormBody key={state.at ?? "fresh"} state={state} start={start} formAction={formAction} pending={pending} defaultSalesperson={defaultSalesperson} terms={terms} />;
+  return <IntakeFormBody key={state.at ?? "fresh"} state={state} start={start} formAction={formAction} pending={pending} defaultSalesperson={defaultSalesperson} terms={terms} draftKey={draftKey(userId)} />;
 }
 
 function IntakeFormBody({
@@ -39,7 +39,9 @@ function IntakeFormBody({
   pending,
   defaultSalesperson,
   terms,
+  draftKey: DRAFT_KEY,
 }: {
+  draftKey: string;
   terms: TermPick[];
   state: IntakeState;
   start: Record<string, string>;
@@ -67,9 +69,13 @@ function IntakeFormBody({
   const today = useSyncExternalStore(noSubscribe, localToday, () => latestAllowedCallDate());
 
   // A reload or an accidental back does not lose the typing: the draft lives in this tab only
-  // (sessionStorage, cleared when the tab closes or the form is sent).
+  // (sessionStorage, one per signed-in user, cleared on sign out, when the tab closes, or once the
+  // proposal exists). It is NOT cleared when Generate is clicked: if that request fails (for example a
+  // new version went live while the page was open), the typing is still here after a reload.
   useEffect(() => {
     if (state.at) return;
+    // The old v1 draft was shared by everyone who used this tab, so it is never restored.
+    window.sessionStorage.removeItem("koya:intake-draft:v1");
     const saved = parseDraft(window.sessionStorage.getItem(DRAFT_KEY));
     if (saved && hasTyping(saved, { salesperson_name: defaultSalesperson })) {
       // Restoring once after mount is deliberate: sessionStorage does not exist during server rendering,
@@ -79,7 +85,7 @@ function IntakeFormBody({
       setFieldsKey((k) => k + 1);
       setRestored(true);
     }
-  }, [state.at, defaultSalesperson]);
+  }, [state.at, defaultSalesperson, DRAFT_KEY]);
 
   useEffect(() => {
     if (pending) return;
@@ -91,7 +97,7 @@ function IntakeFormBody({
       }
     }, 300);
     return () => clearTimeout(t);
-  }, [values, pending]);
+  }, [values, pending, DRAFT_KEY]);
 
   // Move focus to the step heading when the step changes, so screen readers announce it.
   useEffect(() => {
@@ -188,7 +194,6 @@ function IntakeFormBody({
           return;
         }
         confirmed.current = false;
-        window.sessionStorage.removeItem(DRAFT_KEY);
       }}
       className="flex flex-col gap-6"
     >

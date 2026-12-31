@@ -64,5 +64,5 @@ async function FormForUser() {
   const db = await createClient();
   const { data: terms } = await db.from("standard_terms").select("id, label, body").eq("active", true).order("position").order("label");
   // Salesperson name defaults to the signed-in user, and stays editable (A3, D3).
-  return <IntakeForm defaultSalesperson={user.fullName} terms={(terms ?? []) as { id: string; label: string; body: string }[]} />;
+  return <IntakeForm userId={user.id} defaultSalesperson={user.fullName} terms={(terms ?? []) as { id: string; label: string; body: string }[]} />;
 }
