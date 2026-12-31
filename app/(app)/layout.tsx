@@ -95,7 +95,7 @@ const approvalsWaiting = cache(async (user: CurrentUser): Promise<number> => {
 
 async function SidebarUser() {
   const state = await getAuthState();
-  if (state.status === "signed_out") return null;
+  if (state.status === "signed_out" || state.status === "auth_unavailable") return null;
   const user = state.status === "ok" ? state.user : null;
   const approvals = user ? await approvalsWaiting(user) : 0;
 

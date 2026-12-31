@@ -11,7 +11,10 @@ import { signIn, type SignInState } from "./actions";
 const initialState: SignInState = { error: null, email: "" };
 
 export function LoginForm() {
-  const next = useSearchParams().get("next") ?? "";
+  const params = useSearchParams();
+  const next = params.get("next") ?? "";
+  // The proxy or a page sends people here when the sign-in service did not answer (Phase 4a).
+  const authDown = params.get("reason") === "auth_unavailable";
   const [state, formAction, pending] = useActionState(signIn, initialState);
 
   return (
@@ -32,6 +35,11 @@ export function LoginForm() {
 
       <PasswordField label="Password" name="password" autoComplete="current-password" required readOnly={pending} />
 
+      {authDown && !state.error && (
+        <Alert tone="attention" title="The sign-in service did not answer.">
+          You may still be signed in. Your work is safe: wait a minute, then sign in again or go back to the page you were on.
+        </Alert>
+      )}
       {state.error && <Alert>{state.error}</Alert>}
 
       <Button type="submit" fullWidth className="h-10" pending={pending} pendingLabel="Signing in...">

@@ -4,6 +4,7 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { AUTH_UNAVAILABLE, isAuthOutage } from "@/lib/sign-in-failure";
 
 export type Role = "salesperson" | "approver";
 
@@ -17,6 +18,8 @@ export type CurrentUser = {
 
 export type AuthState =
   | { status: "signed_out" }
+  /** Supabase Auth did not answer: we cannot tell who this is, but they are not signed out (Phase 4a). */
+  | { status: "auth_unavailable" }
   | { status: "no_profile"; id: string; email: string }
   | { status: "ok"; user: CurrentUser };
 
@@ -24,6 +27,7 @@ export const MESSAGES = {
   signedOut: "Your session has ended. Please sign in again.",
   noProfile: "Your account is not set up for this app. Ask an admin.",
   forbidden: "You do not have permission to do this.",
+  authUnavailable: AUTH_UNAVAILABLE,
 } as const;
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -39,7 +43,14 @@ export const ROLE_LABELS: Record<Role, string> = {
  */
 export const getAuthState = cache(async (): Promise<AuthState> => {
   const supabase = await createClient();
-  const { data, error } = await supabase.auth.getClaims();
+  let data: Awaited<ReturnType<typeof supabase.auth.getClaims>>["data"];
+  let error: unknown;
+  try {
+    ({ data, error } = await supabase.auth.getClaims());
+  } catch (err) {
+    return isAuthOutage(err) || err instanceof TypeError ? { status: "auth_unavailable" } : { status: "signed_out" };
+  }
+  if (error && isAuthOutage(error)) return { status: "auth_unavailable" };
   const claims = data?.claims;
   if (error || !claims?.sub) return { status: "signed_out" };
 
@@ -73,6 +84,7 @@ export const getAuthState = cache(async (): Promise<AuthState> => {
 export async function requireUser(): Promise<CurrentUser> {
   const state = await getAuthState();
   if (state.status === "signed_out") redirect("/login");
+  if (state.status === "auth_unavailable") redirect("/login?reason=auth_unavailable");
   if (state.status === "no_profile") redirect("/no-access?reason=setup");
   return state.user;
 }
@@ -93,7 +105,7 @@ export async function requireAdmin(): Promise<CurrentUser> {
 
 export type ActionAuth =
   | { ok: true; user: CurrentUser }
-  | { ok: false; code: 401 | 403; message: string };
+  | { ok: false; code: 401 | 403 | 503; message: string };
 
 /**
  * For server actions and route handlers: never redirects, returns a clear result instead,
@@ -102,6 +114,7 @@ export type ActionAuth =
 export async function authorizeAction(options: { roles?: Role[]; admin?: boolean } = {}): Promise<ActionAuth> {
   const state = await getAuthState();
   if (state.status === "signed_out") return { ok: false, code: 401, message: MESSAGES.signedOut };
+  if (state.status === "auth_unavailable") return { ok: false, code: 503, message: MESSAGES.authUnavailable };
   if (state.status === "no_profile") return { ok: false, code: 403, message: MESSAGES.noProfile };
 
   const { user } = state;
