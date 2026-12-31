@@ -1,11 +1,11 @@
 "use client";
 
-import { useActionState, useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { dismissFlagAction } from "../actions";
-import { idle, useActionToast } from "./use-action-toast";
+import { useToastAction } from "./use-action-toast";
 
 export type FlagView = { sectionId: string; sectionKey: string; sectionLabel: string; value: string; reason: string };
 export type CheckedView = { id: string; value: string; sectionLabel: string; by: string; reason: string; when: string };
@@ -27,12 +27,11 @@ export function FactCheckPanel({
 }) {
   const [target, setTarget] = useState<FlagView | null>(null);
   const [reason, setReason] = useState("");
-  const [state, action, pending] = useActionState(dismissFlagAction, idle);
   const close = useCallback(() => {
     setTarget(null);
     setReason("");
   }, []);
-  useActionToast(state, close);
+  const [, action, pending] = useToastAction(dismissFlagAction, close);
 
   return (
     <>

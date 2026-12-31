@@ -899,6 +899,28 @@ describe("send: email and PDF failures, test inbox, reply-to (rows 8, 9)", () =>
     expect(r.message).toMatch(/test inbox/);
     expect(vi.mocked(sendMail).mock.calls[0][0].to).toBe("koyaops+client@gmail.com");
     expect(events().find((e) => e.type === "test_inbox_used")?.detail).toMatchObject({ to: "koyaops+client@gmail.com", typed_address: "koyaops+client@gmail.com" });
+    // Side-panel finding 4: when the typed address is the test inbox, Activity does not name it twice.
+    const sent = events().find((e) => e.type === "email_sent")?.message ?? "";
+    expect(sent).toMatch(/\(test inbox\)/);
+    expect(sent).not.toMatch(/typed address/);
+  });
+
+  it("test inbox on with a different typed address: Activity names both", async () => {
+    vi.mocked(mailSettings).mockReturnValueOnce({ configured: true, override: "koyaops+client@gmail.com" });
+    const world = fakeDb((c) => {
+      if (c.table === "proposals" && c.op === "update") return { data: [{ id: "p1" }] };
+      if (c.table === "proposals") return { data: proposal({ status: "approved", approved_fingerprint: FP, client_email: "dana@client.test" }) };
+      if (c.table === "proposal_sections") return { data: sections };
+      if (c.table === "deliveries" && c.op === "insert") return { data: { id: "d1" } };
+      if (c.table === "deliveries" && c.op === "update") return { data: [{ id: "d1" }] };
+      if (c.table === "deliveries") return { data: [] };
+      return {};
+    });
+    const { db } = withOwner(world, async () => ({ data: { user: { email: "jordan@koya.test" } } }));
+    const r = await sendToClient(db, owner, "p1", { appBaseUrl: "https://x.test" });
+    expect(r.ok).toBe(true);
+    expect(vi.mocked(sendMail).mock.calls[0][0].to).toBe("koyaops+client@gmail.com");
+    expect(events().find((e) => e.type === "email_sent")?.message).toMatch(/typed address dana@client\.test/);
   });
 
   it("still sends when the owner lookup fails, logging that replies go to the shared inbox", async () => {

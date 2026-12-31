@@ -1,13 +1,13 @@
 "use client";
 
-import { useActionState, useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 import { MarkdownView } from "@/components/proposal/markdown-view";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { RotateIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { restoreVersionAction } from "../actions";
-import { idle, useActionToast } from "./use-action-toast";
+import { useToastAction } from "./use-action-toast";
 
 export type VersionView = {
   version: number;
@@ -44,12 +44,11 @@ export function HistoryButton({
 }) {
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState<number | null>(null);
-  const [state, action, pending] = useActionState(restoreVersionAction, idle);
   const close = useCallback(() => {
     setOpen(false);
     setShown(null);
   }, []);
-  useActionToast(state, close);
+  const [, action, pending] = useToastAction(restoreVersionAction, close);
 
   return (
     <>

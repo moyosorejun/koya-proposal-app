@@ -1,13 +1,13 @@
 "use client";
 
-import { useActionState, useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { ZapIcon } from "@/components/ui/icons";
 import { useElapsedSeconds } from "@/components/ui/use-elapsed";
 import { regenerateAction } from "../actions";
-import { idle, useActionToast } from "./use-action-toast";
+import { useToastAction } from "./use-action-toast";
 
 const QUICK_PICKS = ["Make it shorter", "Make it more formal", "Make it warmer", "Use clearer steps", "Use more detail from the supporting notes"];
 const MAX = 500;
@@ -27,13 +27,12 @@ export function ReviseButton({
 }) {
   const [open, setOpen] = useState(false);
   const [instruction, setInstruction] = useState("");
-  const [state, action, pending] = useActionState(regenerateAction, idle);
-  const seconds = useElapsedSeconds(pending);
   const close = useCallback(() => {
     setOpen(false);
     setInstruction("");
   }, []);
-  useActionToast(state, close);
+  const [state, action, pending] = useToastAction(regenerateAction, close);
+  const seconds = useElapsedSeconds(pending);
 
   const start = () => {
     setInstruction(suggestion ? `Answer the approver's comment: ${suggestion}`.slice(0, MAX) : "");

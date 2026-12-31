@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { RotateIcon, ZapIcon } from "@/components/ui/icons";
 import type { TestKind } from "@/lib/test-mode";
-import { idle, useActionToast } from "../../proposals/[id]/use-action-toast";
+import { idle, useToastAction } from "../../proposals/[id]/use-action-toast";
 import { armTestModeAction, cancelTestModeAction, checkClaudeNowAction, runCheckNowAction } from "./actions";
 
 /** Minutes and seconds until the flag expires, ticking each second; "expired" once past. */
@@ -25,10 +25,8 @@ function useCountdown(expiresAt: string | null): string | null {
 }
 
 export function TestModeSwitch({ kind, title, note, expiresAt, otherArmed }: { kind: TestKind; title: string; note: string; expiresAt: string | null; otherArmed: boolean }) {
-  const [armState, arm, arming] = useActionState(armTestModeAction, idle);
-  const [cancelState, cancel, cancelling] = useActionState(cancelTestModeAction, idle);
-  useActionToast(armState);
-  useActionToast(cancelState);
+  const [, arm, arming] = useToastAction(armTestModeAction);
+  const [, cancel, cancelling] = useToastAction(cancelTestModeAction);
   const countdown = useCountdown(expiresAt);
   const armed = Boolean(expiresAt) && countdown !== "expired";
 
@@ -66,14 +64,21 @@ export function TestModeSwitch({ kind, title, note, expiresAt, otherArmed }: { k
 }
 
 export function RunCheckButton() {
-  const [state, run, pending] = useActionState(runCheckNowAction, idle);
-  useActionToast(state);
+  const [state, run, pending] = useToastAction(runCheckNowAction);
+  // The result also stays under the button, so it can be read after the pop-up has gone (side-panel finding 10).
   return (
-    <form action={run}>
-      <Button type="submit" variant="secondary" size="sm" pending={pending} pendingLabel="Checking..." icon={<RotateIcon />}>
-        Run check now
-      </Button>
-    </form>
+    <div className="flex flex-col items-start gap-2">
+      <form action={run}>
+        <Button type="submit" variant="secondary" size="sm" pending={pending} pendingLabel="Checking..." icon={<RotateIcon />}>
+          Run check now
+        </Button>
+      </form>
+      {state.ok !== null && !pending && (
+        <p role="status" className={state.ok ? "text-[13px] font-medium text-mint-ink" : "text-[13px] font-medium text-bad-ink"}>
+          {state.message}
+        </p>
+      )}
+    </div>
   );
 }
 

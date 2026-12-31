@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MarkdownView } from "@/components/proposal/markdown-view";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -11,7 +11,7 @@ import type { UnitChange } from "@/lib/proposal/editor-view";
 import { editSectionAction } from "../actions";
 import { HistoryButton, type VersionView } from "./history-button";
 import { ReviseButton } from "./revise-button";
-import { idle, useActionToast } from "./use-action-toast";
+import { useToastAction } from "./use-action-toast";
 
 export type SectionView = {
   id: string;
@@ -59,9 +59,8 @@ export function SectionCard({
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(section.content);
-  const [state, action, pending] = useActionState(editSectionAction, idle);
   const close = useCallback(() => setEditing(false), []);
-  useActionToast(state, close);
+  const [state, action, pending] = useToastAction(editSectionAction, close);
   const formRef = useRef<HTMLFormElement>(null);
   const headingId = `section-${section.key}`;
   const dirty = editing && draft !== section.content;

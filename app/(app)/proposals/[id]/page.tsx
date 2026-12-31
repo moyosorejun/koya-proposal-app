@@ -367,7 +367,7 @@ async function Editor({ params }: { params: Params }) {
       <div className="grid justify-center gap-9 px-4 pt-8 pb-24 sm:px-7 xl:grid-cols-[minmax(0,740px)_var(--rail-w)] min-[1760px]:grid-cols-[minmax(0,1fr)_minmax(0,740px)_minmax(0,1fr)]">
         <div className="flex w-full max-w-[740px] min-w-0 flex-col gap-4 min-[1760px]:col-start-2">
           {p.last_error && (status === "generation_failed" || status === "send_failed") && (
-            <Alert title={status === "generation_failed" ? "The draft could not be generated." : "The proposal was not sent."}>{p.last_error}</Alert>
+            <Alert title={status === "generation_failed" ? "The draft could not be generated." : uncertain ? "The email may have gone out." : "The proposal was not sent."}>{p.last_error}</Alert>
           )}
           {changesRequested && lastComment && !(isApprover && !isOwner) && (
             <Alert tone="attention" title={`${nameOf(lastComment.author_id) ?? "An approver"} (Approver) asked for changes, ${relativeTime(lastComment.created_at, now, timeZone).toLowerCase()}`}>

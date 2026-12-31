@@ -102,7 +102,7 @@ export async function takeFlag(db: Db, kind: TestKind, ctx: { proposalId: string
     await logEvent({
       type: "test_mode_used",
       status: "info",
-      message: `TEST MODE: "${TEST_KIND_LABELS[kind].title}" was forced on this ${TEST_KIND_LABELS[kind].next}. The next one works normally.`,
+      message: `TEST MODE: "${TEST_KIND_LABELS[kind].title}" was forced on this ${TEST_KIND_LABELS[kind].next}. The next one works normally.${kind.startsWith("ai_") ? " Claude was not contacted, so this cost $0." : ""}`,
       proposalId: ctx.proposalId,
       actorId: ctx.actorId,
       detail: { kind },

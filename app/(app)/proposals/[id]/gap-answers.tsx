@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { answerGapAction } from "../actions";
-import { idle, useActionToast } from "./use-action-toast";
+import { useToastAction } from "./use-action-toast";
 
 export type GapView = { sectionId: string; sectionKey: string; sectionLabel: string; version: number; raw: string; what: string; index: number };
 
@@ -21,9 +21,8 @@ export function GapAnswers({ proposalId, gaps }: { proposalId: string; gaps: Gap
 
 function GapRow({ proposalId, gap }: { proposalId: string; gap: GapView }) {
   const [answer, setAnswer] = useState("");
-  const [state, action, pending] = useActionState(answerGapAction, idle);
   // Refusals show under the box only (not also as a toast that stays after the gap is answered).
-  useActionToast(state.ok === false ? idle : state);
+  const [state, action, pending] = useToastAction(answerGapAction, undefined, { errorToast: false });
   // The refusal disappears as soon as the answer is changed.
   const [editedAfter, setEditedAfter] = useState<number | undefined>(undefined);
   const id = `gap-${gap.sectionId}-${gap.index}`;

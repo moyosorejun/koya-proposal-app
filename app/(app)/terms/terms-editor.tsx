@@ -1,11 +1,11 @@
 "use client";
 
-import { useActionState, useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { saveTermAction } from "../proposals/actions";
-import { idle, useActionToast } from "../proposals/[id]/use-action-toast";
+import { useToastAction } from "../proposals/[id]/use-action-toast";
 
 export type TermRow = { id: string; label: string; body: string; position: number; active: boolean };
 
@@ -40,7 +40,6 @@ export function TermsEditor({ terms, canEdit }: { terms: TermRow[]; canEdit: boo
 }
 
 function TermForm({ term }: { term: TermRow }) {
-  const [state, action, pending] = useActionState(saveTermAction, idle);
   const isNew = !term.id;
   // Controlled fields: a refused save keeps what the admin typed instead of snapping back to the
   // saved values, so the error sits next to the value that caused it.
@@ -55,7 +54,7 @@ function TermForm({ term }: { term: TermRow }) {
     setActive(true);
     setPosition((p) => String(Math.min(50, (Number(p) || 0) + 1)));
   }, [isNew]);
-  useActionToast(state, clearNew);
+  const [state, action, pending] = useToastAction(saveTermAction, clearNew);
   return (
     <form action={action} className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-5">
       <input type="hidden" name="id" value={term.id} />

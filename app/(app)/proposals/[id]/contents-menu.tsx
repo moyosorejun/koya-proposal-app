@@ -45,7 +45,7 @@ export function ContentsMenu({ items }: { items: ContentsItem[] }) {
         <ChevronDownIcon className={cn("transition-transform", open && "rotate-180")} />
       </button>
       {open && (
-        <nav id={menuId} aria-label="Proposal contents" className="absolute top-11 left-0 z-20 w-64 animate-fade-in rounded-panel border border-line-strong bg-surface p-2 shadow-menu">
+        <nav id={menuId} aria-label="Proposal contents" className="absolute top-11 right-0 z-20 w-64 max-w-[calc(100vw-2rem)] animate-fade-in sm:right-auto sm:left-0 rounded-panel border border-line-strong bg-surface p-2 shadow-menu">
           <ol>
             {items.map((i, n) => (
               <li key={`${i.key}-${n}`}>

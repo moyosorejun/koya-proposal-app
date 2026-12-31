@@ -7,7 +7,7 @@ export type ToastTone = "success" | "error";
 type Toast = { id: number; tone: ToastTone; message: string };
 
 /** Success toasts close themselves after this long. Error toasts stay until closed (handoff rule). */
-export const SUCCESS_TOAST_MS = 4000;
+export const SUCCESS_TOAST_MS = 7000; // long enough to read twice (side-panel finding 10)
 
 type ToastApi = { show: (message: string, tone?: ToastTone) => void };
 const ToastContext = createContext<ToastApi | null>(null);

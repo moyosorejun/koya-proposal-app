@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
@@ -9,7 +9,7 @@ import { useElapsedSeconds } from "@/components/ui/use-elapsed";
 import { addReason, commentHasSubstance, hasReason, QUICK_REASONS } from "@/lib/proposal/comment-reasons";
 import type { ProposalStatus } from "@/lib/status";
 import { approveAction, generateAction, recoverDraftAction, requestChangesAction, sendAction, submitAction } from "../actions";
-import { idle, useActionToast } from "./use-action-toast";
+import { useToastAction } from "./use-action-toast";
 
 export type Reasons = {
   generate: string | null;
@@ -43,17 +43,58 @@ function Hidden({ id }: { id: string }) {
   return <input type="hidden" name="proposalId" value={id} />;
 }
 
-function GenerateButton({ proposalId, reason, retry, reasonId, secondary = false }: { proposalId: string; reason: string | null; retry: boolean; reasonId: string; secondary?: boolean }) {
-  const [state, action, pending] = useActionState(generateAction, idle);
-  useActionToast(state);
+function GenerateButton({ proposalId, reason, retry, reasonId }: { proposalId: string; reason: string | null; retry: boolean; reasonId: string }) {
+  const [, action, pending] = useToastAction(generateAction);
   const seconds = useElapsedSeconds(pending);
   return (
     <form action={action}>
       <Hidden id={proposalId} />
-      <Button type="submit" variant={secondary ? "secondary" : undefined} disabledReason={reason} reasonId={reasonId} pending={pending} pendingLabel={`Generating... ${seconds}s`} icon={retry ? <RotateIcon /> : <ZapIcon />}>
+      <Button type="submit" disabledReason={reason} reasonId={reasonId} pending={pending} pendingLabel={`Generating... ${seconds}s`} icon={retry ? <RotateIcon /> : <ZapIcon />}>
         {retry ? "Retry generation" : "Generate draft"}
       </Button>
     </form>
+  );
+}
+
+/**
+ * Recover draft (free) beside Retry generation (a new paid call). While either one runs, the other is
+ * locked, so a second Claude call can never start during a recovery (side-panel finding 3). The server
+ * claim refuses the overlap too; this keeps the button from inviting it.
+ */
+function RecoverOrRetry({ proposalId, reason, reasonId }: { proposalId: string; reason: string | null; reasonId: string }) {
+  const [, generate, generating] = useToastAction(generateAction);
+  const [, recover, recovering] = useToastAction(recoverDraftAction);
+  const seconds = useElapsedSeconds(generating);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <form action={generate}>
+        <Hidden id={proposalId} />
+        <Button
+          type="submit"
+          variant="secondary"
+          disabledReason={reason ?? (recovering ? "Wait for the recovery to finish." : null)}
+          reasonId={reasonId}
+          pending={generating}
+          pendingLabel={`Generating... ${seconds}s`}
+          icon={<RotateIcon />}
+        >
+          Retry generation
+        </Button>
+      </form>
+      <form action={recover}>
+        <Hidden id={proposalId} />
+        <Button
+          type="submit"
+          disabledReason={reason ?? (generating ? "A new draft is being generated." : null)}
+          reasonId={reasonId}
+          pending={recovering}
+          pendingLabel="Recovering..."
+          icon={<RotateIcon />}
+        >
+          Recover draft
+        </Button>
+      </form>
+    </div>
   );
 }
 
@@ -77,8 +118,7 @@ function SimpleAction({
   /** Extra hidden values posted with the action (Approve sends the fingerprint of the text on screen). */
   fields?: Record<string, string>;
 }) {
-  const [state, action, pending] = useActionState(run, idle);
-  useActionToast(state);
+  const [, action, pending] = useToastAction(run);
   return (
     <form action={action}>
       <Hidden id={proposalId} />
@@ -97,12 +137,11 @@ function RequestChanges({ proposalId, reason, reasonId }: { proposalId: string; 
   const [open, setOpen] = useState(false);
   const [comment, setComment] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
-  const [state, action, pending] = useActionState(requestChangesAction, idle);
   const close = useCallback(() => {
     setOpen(false);
     setComment("");
   }, []);
-  useActionToast(state, close);
+  const [state, action, pending] = useToastAction(requestChangesAction, close);
   return (
     <>
       <Button variant="secondary" onClick={() => setOpen(true)} disabledReason={reason} reasonId={reasonId} icon={<MessageIcon />}>
@@ -176,9 +215,8 @@ function RequestChanges({ proposalId, reason, reasonId }: { proposalId: string; 
 function SendDialog({ proposalId, reason, reasonId, preview, retry }: { proposalId: string; reason: string | null; reasonId: string; preview: SendPreview; retry: boolean }) {
   const [open, setOpen] = useState(false);
   const [checked, setChecked] = useState(false);
-  const [state, action, pending] = useActionState(sendAction, idle);
   const close = useCallback(() => setOpen(false), []);
-  useActionToast(state, close);
+  const [state, action, pending] = useToastAction(sendAction, close);
   const blocked = preview.uncertain && !checked;
   return (
     <>
@@ -199,7 +237,7 @@ function SendDialog({ proposalId, reason, reasonId, preview, retry }: { proposal
               {preview.testInbox ? (
                 <>
                   <span className="font-semibold text-primary-ink">Test inbox on: this goes to {preview.testInbox}</span>
-                  <span className="block text-faint">Not to {preview.to}</span>
+                  {preview.to.trim().toLowerCase() !== preview.testInbox.trim().toLowerCase() && <span className="block text-faint">Not to {preview.to}</span>}
                 </>
               ) : (
                 preview.to
@@ -249,12 +287,7 @@ export function ActionsPanel({ proposalId, status, isOwner, isApprover, reasons,
     if (!mayAct) return null;
     // A19 / E40: Claude's answer was written but not saved. Recovering it is free; Retry pays for a new draft.
     if (status === "generation_failed" && recoverable) {
-      return (
-        <div className="flex flex-wrap items-center gap-2">
-          <GenerateButton proposalId={proposalId} reason={reasons.generate} reasonId={reasonId} retry secondary />
-          <SimpleAction proposalId={proposalId} reason={reasons.generate} reasonId={reasonId} label="Recover draft" pendingLabel="Recovering..." run={recoverDraftAction} icon={<RotateIcon />} />
-        </div>
-      );
+      return <RecoverOrRetry proposalId={proposalId} reason={reasons.generate} reasonId={reasonId} />;
     }
     return <GenerateButton proposalId={proposalId} reason={reasons.generate} reasonId={reasonId} retry={status === "generation_failed"} />;
   }

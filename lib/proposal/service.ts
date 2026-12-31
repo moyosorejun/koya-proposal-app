@@ -481,6 +481,9 @@ async function writeAiCalls(
   }
 }
 
+/** Email addresses compare without case or surrounding spaces. */
+const sameAddress = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 export type AiFactory = () => { client: MessagesClient; model: string };
 
 /** TEST MODE stand-in for Claude: every try fails like a real outage (HTTP 503), so the real retry and
@@ -538,12 +541,12 @@ export async function generateDraft(db: Db, user: CurrentUser, proposalId: strin
     await mustWrite("TEST MODE stuck back-date", () =>
       db.from("proposals").update({ status_changed_at: new Date(Date.now() - 11 * 60 * 1000).toISOString() }).eq("id", proposalId).eq("status", "generating").select("id"),
     );
-    return log.result({ ok: false, message: "TEST MODE: generation stopped as if the server crashed. Reload the page: the stuck check will move it to failed.", code: "test_stuck" });
+    return log.result({ ok: false, message: "TEST MODE: generation stopped as if the server crashed. The stuck check moves it to Generation failed the next time this page loads (it may have done so already).", code: "test_stuck" });
   }
 
   // The notes must load: a draft written without them would silently miss what the salesperson gave (row 1).
   const { data: materials, error: materialsError } = await db.from("supporting_materials").select("extracted_text").eq("proposal_id", proposalId).order("created_at");
-  if (materialsError) return fail("Your supporting notes could not be loaded, so nothing was sent to Claude. Click Retry in a minute.", "materials_unreadable", { error: materialsError.message });
+  if (materialsError) return fail("Your supporting notes could not be loaded, so nothing was sent to Claude. Click Retry generation in a minute.", "materials_unreadable", { error: materialsError.message });
   const supportingText = (materials ?? []).map((m) => m.extracted_text as string).join("\n\n");
 
   let ai: ReturnType<AiFactory>;
@@ -559,7 +562,7 @@ export async function generateDraft(db: Db, user: CurrentUser, proposalId: strin
   try {
     result = await generateProposal({ client: ai.client, model: ai.model, intake: p.intake, supportingText });
   } catch (err) {
-    return fail("The draft could not be generated because of an unexpected error. Click Retry.", "unexpected", { error: err });
+    return fail("The draft could not be generated because of an unexpected error. Click Retry generation.", "unexpected", { error: err });
   }
   await writeAiCalls(db, proposalId, user.id, result.calls, log);
 
@@ -642,7 +645,7 @@ export async function recoverDraft(db: Db, user: CurrentUser, proposalId: string
   const kept = lastCall?.status === "success" && typeof lastCall.output === "string" ? readGeneration(lastCall.output) : null;
   if (!failureCode || !RECOVERABLE_CODES.includes(failureCode) || !kept?.ok) {
     await log.event({ type: "recover_refused", status: "info", message: "Recover draft found no kept answer from the last attempt.", detail: { failure_code: failureCode ?? null } });
-    return log.result({ ok: false, message: "There is no kept draft to recover: the last attempt failed before Claude finished. Click Retry to generate again." });
+    return log.result({ ok: false, message: "There is no kept draft to recover: the last attempt failed before Claude finished. Click Retry generation instead." });
   }
 
   const claimed = await claim(() => db.from("proposals").update({ status: "generating", last_error: null }).eq("id", proposalId).eq("status", "generation_failed").select("id"));
@@ -1294,7 +1297,7 @@ export async function sendToClient(
       db.from("proposals").update({ status: "send_failed", last_error: "Could not record the delivery. Nothing was sent." }).eq("id", proposalId).eq("status", "sending").select("id"),
     );
     await log.event({ type: "send_failed", status: "error", message: "Could not record the delivery, so nothing was sent.", detail: { error: err } });
-    return log.result({ ok: false, message: "Nothing was sent: the delivery record could not be saved. Click Retry." });
+    return log.result({ ok: false, message: "Nothing was sent: the delivery record could not be saved. Click Retry send." });
   }
   await log.event({ type: "send_started", status: "info", message: `${user.fullName} started sending (attempt ${attempt}).`, detail: { attempt } });
 
@@ -1325,7 +1328,7 @@ export async function sendToClient(
     });
   } catch (err) {
     await log.event({ type: "pdf_failed", status: "error", message: "The PDF could not be created.", detail: { error: err } });
-    return failSend("failed", "pdf_failed", "The PDF could not be created, so nothing was emailed. Click Retry.", "send_failed");
+    return failSend("failed", "pdf_failed", "The PDF could not be created, so nothing was emailed. Click Retry send.", "send_failed");
   }
   await log.event({ type: "pdf_created", status: "success", message: `PDF created (${Math.round(pdf.length / 1024)} KB).` });
 
@@ -1373,7 +1376,7 @@ export async function sendToClient(
   await log.event({
     type: "email_sent",
     status: "success",
-    message: `Emailed to ${recipient}${mailConfig.override ? ` (test inbox; typed address ${p.client_email})` : ""} with the PDF attached (attempt ${attempt}). Link expires ${formatCallDate(expires.toISOString().slice(0, 10))}.${replyNote}`,
+    message: `Emailed to ${recipient}${mailConfig.override ? (sameAddress(mailConfig.override, p.client_email) ? " (test inbox)" : ` (test inbox; typed address ${p.client_email})`) : ""} with the PDF attached (attempt ${attempt}). Link expires ${formatCallDate(expires.toISOString().slice(0, 10))}.${replyNote}`,
     detail: { to: recipient, typed_address: p.client_email, test_inbox: Boolean(mailConfig.override), message_id: mail.messageId, smtp_attempts: mail.attempts, expires_at: expires.toISOString() },
   });
   if (sent.kind !== "claimed") {

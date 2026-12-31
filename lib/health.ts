@@ -187,6 +187,29 @@ export function checkStuck(db: Db, now = new Date()): Promise<Check & { count?: 
   });
 }
 
+export type LoggingFailure = { id: string; company_name: string; last_logging_error: string; updated_at: string };
+
+/**
+ * Proposals whose Activity log could not be written (D56, side-panel finding 8). Those failures can
+ * never appear in "Last 10 errors", because writing the error row is the very thing that failed;
+ * the reason is kept on the proposal instead, and listed here.
+ */
+export async function loggingFailures(db: Db): Promise<{ ok: true; rows: LoggingFailure[] } | { ok: false }> {
+  let rows: LoggingFailure[] = [];
+  const check = await timed(async () => {
+    const { data, error } = await db
+      .from("proposals")
+      .select("id, company_name, last_logging_error, updated_at")
+      .not("last_logging_error", "is", null)
+      .order("updated_at", { ascending: false })
+      .limit(5);
+    if (error) return { state: "down", summary: error.message };
+    rows = (data ?? []) as LoggingFailure[];
+    return { state: "ok", summary: "" };
+  });
+  return check.state === "ok" ? { ok: true, rows } : { ok: false };
+}
+
 export type ErrorEvent = { id: string; type: string; message: string; created_at: string; proposal_id: string | null };
 
 /** The last 10 error events across the app, newest first. */

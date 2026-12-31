@@ -15,6 +15,7 @@ import {
   checkHeartbeat,
   checkSmtp,
   checkStuck,
+  loggingFailures,
   recentErrors,
   type Check,
   type CheckState,
@@ -73,13 +74,14 @@ async function Checks() {
   }
   const noDb: Check = { state: "down", summary: "The server is missing its database settings (names under Settings)." };
 
-  const [database, auth, smtp, heartbeat, stuck, errors, flags] = await Promise.all([
+  const [database, auth, smtp, heartbeat, stuck, errors, logFails, flags] = await Promise.all([
     db ? checkDatabase(db) : noDb,
     checkAuth(),
     checkSmtp(),
     db ? checkHeartbeat(db) : noDb,
     db ? checkStuck(db) : noDb,
     db ? recentErrors(db) : ({ ok: false } as const),
+    db ? loggingFailures(db) : ({ ok: false } as const),
     db ? armedFlags(db).catch(() => null) : null,
   ]);
   const claude = checkClaudeConfig();
@@ -182,6 +184,26 @@ async function Checks() {
           </ul>
         )}
       </Card>
+
+      {/* Failures to write the Activity log cannot be in the list above (writing it is what failed). */}
+      {logFails.ok && logFails.rows.length > 0 && (
+        <Card title="Activity log could not be written">
+          <p className="mb-2 text-[14px] text-soft">The step itself ran, but its Activity entry was lost. The latest reason is kept on each proposal.</p>
+          <ul className="flex flex-col">
+            {logFails.rows.map((r) => (
+              <li key={r.id} className="border-b border-line py-2.5 last:border-b-0">
+                <p className="text-[13px] text-faint">
+                  {when(r.updated_at)} · {r.company_name} ·{" "}
+                  <Link href={`/proposals/${r.id}`} className="font-medium text-primary underline underline-offset-2">
+                    Open proposal
+                  </Link>
+                </p>
+                <p className="text-[14px] text-ink">{r.last_logging_error}</p>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
     </div>
   );
 }

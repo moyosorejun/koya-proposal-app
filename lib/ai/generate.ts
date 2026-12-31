@@ -76,16 +76,16 @@ export function describeAiError(err: unknown): { code: string; message: string }
   const inner = err instanceof RetryError ? err.lastError : err;
   const status = typeof (inner as { status?: unknown })?.status === "number" ? (inner as { status: number }).status : undefined;
   const name = inner instanceof Error ? inner.name : "";
-  if (inner instanceof BudgetExceeded) return { code: "budget", message: "The AI service was too slow to finish in time, so this was stopped. Nothing was saved. Click Retry." };
+  if (inner instanceof BudgetExceeded) return { code: "budget", message: "The AI service was too slow to finish in time, so this was stopped. Nothing was saved. Try again in a minute." };
   if (status === 401 || status === 403) {
     return { code: `http_${status}`, message: "AI service not configured, contact an admin. Nothing was charged." };
   }
   if (status === 429) return { code: "http_429", message: "The AI service is busy (rate limit). Wait a minute, then click Retry." };
-  if (status && status >= 500) return { code: `http_${status}`, message: "The AI service had a temporary problem. Click Retry in a minute." };
+  if (status && status >= 500) return { code: `http_${status}`, message: "The AI service had a temporary problem. Try again in a minute." };
   if (status === 400) return { code: "http_400", message: "The AI service refused the request. Check the intake for unusual content, then retry." };
-  if (/timeout/i.test(name) || name === "AbortError") return { code: "timeout", message: "The AI service took too long to answer. Click Retry." };
+  if (/timeout/i.test(name) || name === "AbortError") return { code: "timeout", message: "The AI service took too long to answer. Try again." };
   if (/connection/i.test(name)) return { code: "connection", message: "Could not reach the AI service. Check the connection, then click Retry." };
-  return { code: "unknown", message: "The draft could not be generated. Click Retry; if it fails again, check the Health page." };
+  return { code: "unknown", message: "The AI step failed. Try again; if it fails again, check the Health page." };
 }
 
 const textOf = (reply: ClaudeReply) =>
@@ -242,7 +242,7 @@ export async function generateProposal({ client, model, intake, supportingText, 
     maxTokens: MAX_TOKENS,
     effort: "medium",
     refusalMessage: "The AI declined to write this proposal. Check the intake and supporting material, then retry.",
-    unreadableMessage: "The AI answer could not be read, even after one repair attempt. Click Retry to generate again.",
+    unreadableMessage: "The AI answer could not be read, even after one repair attempt. Try again.",
     sleep,
     now,
   });
