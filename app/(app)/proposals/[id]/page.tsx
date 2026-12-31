@@ -343,7 +343,7 @@ async function Editor({ params }: { params: Params }) {
                   date={fmtDate(p.approved_at)}
                   by={nameOf(p.approved_by) ?? "Koya Talent"}
                   stamp={stamp}
-                  className="float-right mb-3 ml-4 size-24 sm:mt-8 sm:size-28"
+                  className="float-right -mt-4 -mr-2 mb-3 ml-6 size-24 sm:-mt-6 sm:-mr-8 sm:size-28"
                 />
               )}
               <p className="text-[11px] font-bold tracking-[0.16em] text-primary">KOYA TALENT</p>
