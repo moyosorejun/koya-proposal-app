@@ -89,6 +89,12 @@ export const ChevronLeftIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const ChevronsLeftIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m11 17-5-5 5-5M18 17l-5-5 5-5" />
+  </Svg>
+);
+
 export const MessageIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
@@ -132,14 +138,6 @@ export const LogOutIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
     <path d="m16 17 5-5-5-5M21 12H9" />
-  </Svg>
-);
-
-/** A panel with its left column marked: the usual "show or hide the sidebar" icon. */
-export const SidebarIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <rect x="3" y="4" width="18" height="16" rx="2.5" />
-    <path d="M9 4v16" />
   </Svg>
 );
 

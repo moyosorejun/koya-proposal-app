@@ -272,3 +272,6 @@ html[data-nav="collapsed"] .app-sidebar .nav-center {
 html[data-nav="collapsed"] .app-sidebar .nav-stack {
   flex-direction: column;
 }
+html[data-nav="collapsed"] .app-sidebar .nav-flip {
+  transform: rotate(180deg);
+}

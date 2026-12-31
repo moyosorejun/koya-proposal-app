@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { SidebarIcon } from "@/components/ui/icons";
+import { ChevronsLeftIcon } from "@/components/ui/icons";
 
 const KEY = "koya:nav";
 const EVENT = "koya:nav-change";
@@ -38,9 +38,10 @@ export function SidebarToggle() {
       aria-expanded={!collapsed}
       aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
       title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-      className="grid size-8 shrink-0 place-items-center rounded-control text-soft hover:bg-hover hover:text-ink"
+      className="nav-center flex w-full items-center gap-2.5 rounded-[6px] px-2.5 py-[7px] text-[14px] font-semibold text-soft hover:bg-hover hover:text-ink"
     >
-      <SidebarIcon size={18} />
+      <ChevronsLeftIcon className="nav-flip shrink-0 transition-transform" />
+      <span className="nav-text">Collapse</span>
     </button>
   );
 }

@@ -31,7 +31,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </aside>
 
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-surface px-4 md:hidden">
-          <Link href="/proposals" aria-label="Koya Proposals, go to proposals" className="rounded-control">
+          <Link href="/proposals" aria-label="Koya Talent Proposals, go to proposals" className="rounded-control">
             <Wordmark />
           </Link>
           <MobileMenu>
@@ -55,13 +55,9 @@ function SidebarBody({ inSheet = false }: { inSheet?: boolean }) {
   return (
     <>
       {!inSheet && (
-        // Logo and the collapse switch share the top row; collapsed, they stack (logo above the switch).
-        <div className="nav-stack mb-[22px] flex items-center justify-between gap-2 px-1 pt-0.5">
-          <Link href="/proposals" aria-label="Koya Proposals, go to proposals" className="flex min-w-0 rounded-control px-1">
-            <Wordmark />
-          </Link>
-          <SidebarToggle />
-        </div>
+        <Link href="/proposals" aria-label="Koya Talent Proposals, go to proposals" className="nav-center mb-[22px] flex rounded-control px-2 pt-0.5">
+          <Wordmark />
+        </Link>
       )}
       <ButtonLink href="/proposals/new" aria-label="New proposal" title="New proposal" className="mx-1 mb-[18px]">
         <PlusIcon /> <span className="nav-text">New proposal</span>
@@ -109,8 +105,12 @@ async function SidebarUser() {
   return (
     <>
       <NavLinks items={navItemsFor(user, { approvals })} />
+      {/* Open by default; "Collapse" sits just above the account row. Desktop only: the mobile sheet has its own close. */}
+      <div className="mt-auto hidden pb-2 md:block">
+        <SidebarToggle />
+      </div>
       {/* The account row never hides: collapsed, it stacks the initials above Sign out (Mo, 31 Dec). */}
-      <div className="nav-stack mt-auto flex items-center gap-2.5 border-t border-line px-1 pt-3">
+      <div className="nav-stack mt-auto flex items-center gap-2.5 border-t border-line px-1 pt-3 md:mt-0">
         {user ? (
           <>
             <Initials name={user.fullName} role={user.role} />
