@@ -12,6 +12,8 @@ import type { CurrentUser } from "@/lib/auth";
 import { logEvent, type EventInput } from "@/lib/events";
 import { withRetry } from "@/lib/retry";
 import { generateProposal, type CallRecord, type MessagesClient } from "@/lib/ai/generate";
+import { REVISE_MAX_INSTRUCTION } from "@/lib/ai/prompt";
+import { reviseSection } from "@/lib/ai/revise";
 import type { Intake } from "@/lib/intake";
 import { isProposalStatus, type ProposalStatus } from "@/lib/status";
 import { clientEmailHtml, clientEmailSubject, clientEmailText } from "@/lib/email/client-email";
@@ -20,7 +22,7 @@ import { pdfFilename, renderProposalPdf } from "@/lib/pdf/proposal-pdf";
 import { contentFingerprint } from "./fingerprint";
 import { fillPlaceholders, formatCallDate, type NameFacts } from "./placeholders";
 import { commentHasSubstance } from "./comment-reasons";
-import { canApprove, canDismissFlag, changesUnanswered, canEdit, canGenerate, canRequestChanges, canSend, canSubmit, type Actor, type ProposalFacts } from "./rules";
+import { canApprove, canDismissFlag, canRegenerate, changesUnanswered, canEdit, canGenerate, canRequestChanges, canSend, canSubmit, type Actor, type ProposalFacts } from "./rules";
 import { checkText, keyOf, newFactKeys } from "./fact-check";
 import { countFlags, flagsFor, loadFactContext, type SectionFlags } from "./fact-context";
 import { findNeedsInput, isSectionKey, SECTION_KEYS, sectionPosition, type SectionKey } from "./sections";
@@ -54,7 +56,7 @@ export type ProposalRow = {
   last_error: string | null;
 };
 
-export type SectionRow = { id: string; key: SectionKey; position: number; content: string; current_version: number; updated_at: string };
+export type SectionRow = { id: string; key: SectionKey; position: number; content: string; current_version: number; updated_at: string; locked_at?: string | null };
 
 const PROPOSAL_COLUMNS =
   "id, created_by, client_name, client_email, company_name, date_of_call, salesperson_name, intake, status, approved_by, approved_at, approved_fingerprint, share_token, share_revoked, sent_at, expires_at, last_error";
@@ -109,7 +111,7 @@ export async function loadProposal(db: Db, id: string): Promise<ProposalRow | nu
 export async function loadSections(db: Db, proposalId: string): Promise<SectionRow[]> {
   const { data, error } = await db
     .from("proposal_sections")
-    .select("id, key, position, content, current_version, updated_at")
+    .select("id, key, position, content, current_version, updated_at, locked_at")
     .eq("proposal_id", proposalId)
     .order("position");
   if (error) throw new DbError(error.message, 500);
@@ -435,6 +437,52 @@ export async function generateDraft(db: Db, user: CurrentUser, proposalId: strin
   return log.result({ ok: true, message: markers ? `Draft generated. ${markers} ${markers === 1 ? "gap needs" : "gaps need"} your input.` : "Draft generated." });
 }
 
+// ---------------------------------------------------------------- shared by edit, revise, restore
+
+/** A section lock older than this is left over from a crash or timeout and no longer counts (A20). */
+export const LOCK_STALE_MS = 3 * 60 * 1000;
+const lockCutoff = () => new Date(Date.now() - LOCK_STALE_MS).toISOString();
+/** PostgREST filter: the section is not being revised by Claude right now. */
+const notLocked = () => `locked_at.is.null,locked_at.lt.${lockCutoff()}`;
+
+async function sectionLocked(db: Db, sectionId: string): Promise<boolean> {
+  const { data } = await db.from("proposal_sections").select("locked_at").eq("id", sectionId).maybeSingle();
+  const at = data?.locked_at ? Date.parse(String(data.locked_at)) : NaN;
+  return !Number.isNaN(at) && at > Date.now() - LOCK_STALE_MS;
+}
+
+/**
+ * D34 / A8: a change after submit or approval clears the approval and goes back to review. This
+ * claim happens BEFORE any text is written, and only from the status we loaded. So if a Send
+ * (approved -> sending) or an Approve (pending -> approved) lands first, the change is refused and
+ * unapproved text never reaches a proposal that is being sent or was just approved (audit M1, L3).
+ */
+async function clearApprovalFirst(
+  db: Db,
+  p: ProposalRow,
+  user: CurrentUser,
+  sectionKey: string,
+  verb: string,
+  log: Log,
+): Promise<{ ok: true; cleared: boolean } | { ok: false; reason: "db" | "changed" }> {
+  if (p.status !== "pending_approval" && p.status !== "approved" && p.status !== "send_failed") return { ok: true, cleared: false };
+  const { data, error } = await db
+    .from("proposals")
+    .update({ status: "in_review", approved_by: null, approved_at: null, approved_fingerprint: null })
+    .eq("id", p.id)
+    .eq("status", p.status)
+    .select("id");
+  if (error) return { ok: false, reason: "db" };
+  if (!data || data.length === 0) return { ok: false, reason: "changed" };
+  await log.event({
+    type: "approval_cleared",
+    status: "info",
+    message: `${user.fullName} ${verb} ${sectionKey.replace(/_/g, " ")} after it was ${p.status === "pending_approval" ? "submitted" : "approved"}, so it is back in review.`,
+    detail: { previous_status: p.status },
+  });
+  return { ok: true, cleared: true };
+}
+
 // ---------------------------------------------------------------- edit
 
 export async function editSection(
@@ -467,39 +515,30 @@ export async function editSection(
   // This claim happens BEFORE the text is written, and only from the status we loaded. So if a Send
   // (approved -> sending) or an Approve (pending -> approved) lands first, the edit is refused and the
   // unapproved text never reaches a proposal that is being sent or was just approved (audit M1, L3).
-  let approvalCleared = false;
-  if (p.status === "pending_approval" || p.status === "approved" || p.status === "send_failed") {
-    const { data: cleared, error: clearError } = await db
-      .from("proposals")
-      .update({ status: "in_review", approved_by: null, approved_at: null, approved_fingerprint: null })
-      .eq("id", proposalId)
-      .eq("status", p.status)
-      .select("id");
-    if (clearError) return { ok: false, message: "The section could not be saved (database error). Your text is still in the box; try again." };
-    if (!cleared || cleared.length === 0) {
-      await log.event({ type: "edit_refused", status: "info", message: `Edit to ${section.key} refused: the proposal changed status while it was being saved.` });
-      return log.result({ ok: false, message: "This proposal changed while you were editing (it may have been approved or sent). Copy your text, reload, and check before editing." });
-    }
-    approvalCleared = true;
-    await log.event({
-      type: "approval_cleared",
-      status: "info",
-      message: `${user.fullName} edited ${section.key.replace(/_/g, " ")} after it was ${p.status === "pending_approval" ? "submitted" : "approved"}, so it is back in review.`,
-      detail: { previous_status: p.status },
-    });
+  const clear = await clearApprovalFirst(db, p, user, section.key, "edited", log);
+  if (!clear.ok) {
+    if (clear.reason === "db") return { ok: false, message: "The section could not be saved (database error). Your text is still in the box; try again." };
+    await log.event({ type: "edit_refused", status: "info", message: `Edit to ${section.key} refused: the proposal changed status while it was being saved.` });
+    return log.result({ ok: false, message: "This proposal changed while you were editing (it may have been approved or sent). Copy your text, reload, and check before editing." });
   }
+  const approvalCleared = clear.cleared;
 
-  // Last-write check: only saves if nobody saved a newer version meanwhile (E20).
+  // Last-write check: only saves if nobody saved a newer version meanwhile (E20), and not while
+  // Claude is revising this section (a lock older than LOCK_STALE_MS is left over from a crash).
   const version = expectedVersion + 1;
   const { data: claimed, error } = await db
     .from("proposal_sections")
-    .update({ content, current_version: version })
+    .update({ content, current_version: version, locked_at: null })
     .eq("id", sectionId)
     .eq("current_version", expectedVersion)
-    .is("locked_at", null)
+    .or(notLocked())
     .select("id");
   if (error) return { ok: false, message: "The section could not be saved (database error). Your text is still in the box; try again." };
   if (!claimed || claimed.length === 0) {
+    if (await sectionLocked(db, sectionId)) {
+      await log.event({ type: "edit_conflict", status: "info", message: `Edit to ${section.key} refused: Claude was revising it.` });
+      return log.result({ ok: false, message: "Claude is revising this section right now. Copy your text, wait for it to finish, then reload." });
+    }
     await log.event({ type: "edit_conflict", status: "info", message: `Edit to ${section.key} refused: someone saved a newer version first.` });
     return log.result({ ok: false, message: "Someone else changed this section since you opened it. Copy your text, reload, and apply it again." });
   }
@@ -521,6 +560,140 @@ export async function editSection(
   return log.result({ ok: true, message: approvalCleared ? "Saved. The proposal is back in review because it changed after submission." : "Saved.", data: { approvalCleared } });
 }
 
+// ---------------------------------------------------------------- revise one section with Claude (R5, D43)
+
+export const MIN_INSTRUCTION_CHARS = 3;
+
+export async function regenerateSection(
+  db: Db,
+  user: CurrentUser,
+  proposalId: string,
+  sectionId: string,
+  rawInstruction: string,
+  makeAi: AiFactory,
+): Promise<Result> {
+  const log = new Log(proposalId, user.id);
+  const instruction = rawInstruction.replace(/\r\n?/g, "\n").trim();
+  if (instruction.length < MIN_INSTRUCTION_CHARS) return { ok: false, message: "Say what Claude should change in this section." };
+  if (instruction.length > REVISE_MAX_INSTRUCTION) return { ok: false, message: `Keep the instruction under ${REVISE_MAX_INSTRUCTION} characters.` };
+
+  const p = await loadProposal(db, proposalId);
+  if (!p) return { ok: false, message: "This proposal does not exist." };
+  const refusal = canRegenerate(actorOf(user), factsOf(p));
+  if (refusal) {
+    await log.event({ type: "regenerate_refused", status: "info", message: refusal, detail: { status: p.status } });
+    return log.result({ ok: false, message: refusal });
+  }
+  const sections = await loadSections(db, proposalId);
+  const section = sections.find((s) => s.id === sectionId);
+  if (!section) return { ok: false, message: "This section does not exist." };
+  const label = section.key.replace(/_/g, " ");
+
+  // The section lock (rule 5): one revision at a time per section. A stale lock (crash) is taken over.
+  const lockedAt = new Date().toISOString();
+  const { data: locked, error: lockError } = await db
+    .from("proposal_sections")
+    .update({ locked_at: lockedAt })
+    .eq("id", sectionId)
+    .eq("current_version", section.current_version)
+    .or(notLocked())
+    .select("id");
+  if (lockError) return { ok: false, message: "Could not start the revision (database error). Try again." };
+  if (!locked || locked.length === 0) {
+    await log.event({ type: "regenerate_refused", status: "info", message: `Revise ${label} was clicked while it was already being revised or had just changed.` });
+    return log.result({ ok: false, message: "This section is already being revised, or someone just changed it. Wait a moment and reload." });
+  }
+  const release = () => db.from("proposal_sections").update({ locked_at: null }).eq("id", sectionId).eq("locked_at", lockedAt);
+
+  // E18: on any failure the section keeps its text; only the lock is released.
+  const fail = async (message: string, code: string, detail: Record<string, unknown> = {}) => {
+    await release();
+    await log.event({ type: "regeneration_failed", status: "error", message: `Revising ${label} failed: ${message}`, detail: { code, section: section.key, instruction, ...detail } });
+    return log.result<undefined>({ ok: false, message: `${capitalise(label)} was not changed. ${message}`, code });
+  };
+
+  let ai: ReturnType<AiFactory>;
+  try {
+    ai = makeAi();
+  } catch {
+    return fail("AI service not configured, contact an admin. Nothing was charged.", "not_configured");
+  }
+  const { data: materials } = await db.from("supporting_materials").select("extracted_text").eq("proposal_id", proposalId).order("created_at");
+  const supportingText = (materials ?? []).map((m) => m.extracted_text as string).join("\n\n");
+
+  await log.event({
+    type: "regeneration_started",
+    status: "info",
+    message: `${user.fullName} asked Claude to revise ${label}: "${instruction.slice(0, 300)}"`,
+    detail: { section: section.key, instruction, model: ai.model },
+  });
+
+  let result: Awaited<ReturnType<typeof reviseSection>>;
+  try {
+    result = await reviseSection({
+      client: ai.client,
+      model: ai.model,
+      intake: p.intake,
+      supportingText,
+      sectionKey: section.key,
+      currentContent: section.content,
+      otherSections: sections.filter((s) => s.id !== sectionId).map((s) => ({ key: s.key, content: s.content })),
+      instruction,
+    });
+  } catch (err) {
+    return fail("An unexpected error stopped the revision. Try again.", "unexpected", { error: err });
+  }
+  await writeAiCalls(db, proposalId, user.id, result.calls, log, section.key);
+  const spend = result.calls.reduce((sum, c) => sum + c.cost_usd, 0);
+  if (!result.ok) return fail(result.message, result.errorCode, { cost_usd: spend });
+
+  const content = fillPlaceholders(result.output.content.replace(/\r\n?/g, "\n").trim(), namesOf(p));
+  if (!content) return fail("Claude returned an empty section.", "empty");
+  if (content.length > MAX_SECTION_CHARS) return fail("Claude's text was too long for one section.", "too_long");
+
+  // The proposal may have moved while Claude was writing (for example submitted, or sent). Read it
+  // again; write only into a status that may still change (rule 5, E43).
+  const fresh = await loadProposal(db, proposalId);
+  if (!fresh) return fail("The proposal could not be read again.", "reload_failed");
+  const stillAllowed = canRegenerate(actorOf(user), factsOf(fresh));
+  if (stillAllowed) return fail(`The proposal changed while Claude was writing (${stillAllowed})`, "status_changed");
+  const clear = await clearApprovalFirst(db, fresh, user, section.key, "revised", log);
+  if (!clear.ok) return fail("The proposal changed while Claude was writing. Reload and check it.", clear.reason === "db" ? "db_error" : "status_changed");
+
+  // Write only while we still hold our own lock, and nobody saved a newer version meanwhile.
+  const version = section.current_version + 1;
+  const { data: saved, error: saveError } = await db
+    .from("proposal_sections")
+    .update({ content, current_version: version, locked_at: null })
+    .eq("id", sectionId)
+    .eq("current_version", section.current_version)
+    .eq("locked_at", lockedAt)
+    .select("id");
+  if (saveError || !saved || saved.length === 0) {
+    // A19: Claude's text is kept in ai_calls.output, so nothing is lost.
+    return fail("The new text could not be saved. Claude's answer is kept in the log; try again.", saveError ? "save_failed" : "version_conflict");
+  }
+  try {
+    await write(() => db.from("section_versions").insert({ section_id: sectionId, version, content, source: "ai_regenerate", instruction, created_by: user.id }).select("id").single());
+  } catch (err) {
+    await log.event({ type: "version_save_failed", status: "error", message: `Saved the revised ${label}, but its history entry failed.`, detail: { error: err } });
+  }
+
+  const markers = findNeedsInput(content).length;
+  await log.event({
+    type: "regeneration_succeeded",
+    status: "success",
+    message: `Claude revised ${label} (version ${version}) for ${user.fullName}. ${markers ? `${markers} ${markers === 1 ? "gap" : "gaps"} to fill. ` : ""}Estimated cost $${spend.toFixed(4)}.`,
+    detail: { section: section.key, version, instruction, notes: result.output.gaps, used_supporting_material: result.output.used_supporting_material, cost_usd: spend, model: ai.model, repaired: result.repaired },
+  });
+  await logFactCheck(db, fresh, await loadSections(db, proposalId).catch(() => []), log, `revising ${label}`);
+
+  const notice = clear.cleared ? " The proposal is back in review because it changed after approval." : "";
+  return log.result({ ok: true, message: `${capitalise(label)} revised. Read the new text before you submit.${markers ? ` ${markers} ${markers === 1 ? "gap needs" : "gaps need"} your input.` : ""}${notice}` });
+}
+
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 // ---------------------------------------------------------------- submit, approve, request changes
 
 export async function submitForApproval(db: Db, user: CurrentUser, proposalId: string): Promise<Result> {
@@ -540,7 +713,24 @@ export async function submitForApproval(db: Db, user: CurrentUser, proposalId: s
     await log.event({ type: "submit_refused", status: "error", message: "Submit refused: the approver's comments could not be read.", detail: { error: commentError.message } });
     return log.result({ ok: false, message: "Could not submit: the app could not check the approver's comments. Try again in a minute." });
   }
-  const unanswered = changesUnanswered(lastComment?.created_at, sections.map((s) => s.updated_at));
+  // "Answered" means a new version was saved after the comment. updated_at alone is not enough:
+  // taking a revision lock also moves it, even when the revision then fails.
+  let latestVersionAt: string[] = [];
+  if (lastComment?.created_at && sections.length) {
+    const { data: latest, error: versionError } = await db
+      .from("section_versions")
+      .select("created_at")
+      .in("section_id", sections.map((s) => s.id))
+      .order("created_at", { ascending: false })
+      .limit(1);
+    if (versionError) return { ok: false, message: "Could not submit: the section history could not be read. Try again in a minute." };
+    latestVersionAt = (latest ?? []).map((v) => String(v.created_at));
+  }
+  const unanswered = changesUnanswered(lastComment?.created_at, latestVersionAt);
+  if (sections.some((s) => s.locked_at && Date.parse(s.locked_at) > Date.now() - LOCK_STALE_MS)) {
+    await log.event({ type: "submit_refused", status: "info", message: "Submit refused: Claude was still revising a section." });
+    return log.result({ ok: false, message: "Claude is still revising a section. Wait for it to finish, read the new text, then submit." });
+  }
   // Fail closed: if the fact check cannot run, nothing is submitted (E25).
   const flags = await factFlagsNow(db, p, sections);
   if (!flags.ok) {

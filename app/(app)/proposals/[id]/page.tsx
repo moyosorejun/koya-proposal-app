@@ -21,7 +21,8 @@ import { changedUnitDetails, changesSince, milestones, nextStepNote, roleVerb, s
 import { contentFingerprint } from "@/lib/proposal/fingerprint";
 import { formatCallDate } from "@/lib/proposal/placeholders";
 import { countFlags, flagsFor, loadFactContext, type FactContext } from "@/lib/proposal/fact-context";
-import { canApprove, canDismissFlag, changesUnanswered, canEdit, canGenerate, canRequestChanges, canSend, canSubmit } from "@/lib/proposal/rules";
+import { LOCK_WINDOW_MS } from "@/lib/proposal/editor-view";
+import { canApprove, canDismissFlag, canRegenerate, changesUnanswered, canEdit, canGenerate, canRequestChanges, canSend, canSubmit } from "@/lib/proposal/rules";
 import { DOCUMENT_LAYOUT, findNeedsInput, SECTION_KEYS, SECTION_LABELS, type SectionKey } from "@/lib/proposal/sections";
 import { isProposalStatus, type ProposalStatus } from "@/lib/status";
 import { createClient } from "@/lib/supabase/server";
@@ -112,7 +113,7 @@ async function Editor({ params }: { params: Params }) {
   const status: ProposalStatus = p.status;
 
   const [sectionsRes, eventsRes, commentsRes, deliveriesRes, profilesRes, genRes] = await Promise.all([
-    db.from("proposal_sections").select("id, key, content, current_version, position, updated_at").eq("proposal_id", id).order("position"),
+    db.from("proposal_sections").select("id, key, content, current_version, position, updated_at, locked_at").eq("proposal_id", id).order("position"),
     db.from("proposal_events").select("id, type, status, message, created_at, actor_id").eq("proposal_id", id).order("created_at", { ascending: false }).limit(80),
     db.from("approval_comments").select("id, body, created_at, author_id").eq("proposal_id", id).order("created_at", { ascending: false }),
     db.from("deliveries").select("status, created_at").eq("proposal_id", id).order("created_at", { ascending: false }).limit(1),
@@ -162,6 +163,9 @@ async function Editor({ params }: { params: Params }) {
   // A leftover "sending" delivery (an attempt that stopped part-way) needs the same "check the Sent folder" step.
   const uncertain = status !== "sending" && (deliveriesRes.data?.[0]?.status === "uncertain" || deliveriesRes.data?.[0]?.status === "sending");
   const editBlocked = canEdit(actor, facts);
+  const reviseBlocked = canRegenerate(actor, facts);
+  const isLocked = (at: string | null) => Boolean(at) && now.getTime() - Date.parse(String(at)) < LOCK_WINDOW_MS;
+  const anyLocked = sections.some((s) => isLocked(s.locked_at));
 
   // "Changed since your comment" (real data: section versions saved after the latest change request).
   const showChanged = showChangesSince(status, Boolean(lastComment));
@@ -195,6 +199,7 @@ async function Editor({ params }: { params: Params }) {
         gapCount,
         flagCount: flagsBySection.get(s.id) ?? 0,
         changed: change.changed,
+        locked: isLocked(s.locked_at),
         changedUnits: change.changed ? changedUnitDetails(change.previous ?? "", s.content) : [],
       });
       if (grouped && i === 0) contents.push({ key: `group-${block.number}`, label: block.title, number: block.number, sub: false, mark: null });
@@ -226,7 +231,7 @@ async function Editor({ params }: { params: Params }) {
 
   const reasons = {
     generate: canGenerate(actor, facts),
-    submit: canSubmit(actor, facts, totalGaps, changesRequested && changesUnanswered(lastComment?.created_at, sections.map((s) => String(s.updated_at))), openFlags),
+    submit: canSubmit(actor, facts, totalGaps, changesRequested && changesUnanswered(lastComment?.created_at, versions.map((v) => String(v.created_at))), openFlags),
     approve: canApprove(actor, facts, openFlags),
     requestChanges: canRequestChanges(actor, facts),
     send: canSend(actor, facts),
@@ -248,7 +253,7 @@ async function Editor({ params }: { params: Params }) {
     sentAt: p.sent_at,
   });
 
-  const live = status === "generating" || status === "sending";
+  const live = status === "generating" || status === "sending" || anyLocked;
   const clientHref = status === "sent" && p.share_token ? `/p/${p.share_token}` : null;
 
   return (
@@ -347,7 +352,15 @@ async function Editor({ params }: { params: Params }) {
             {views.length > 0 ? (
               <>
                 {views.map((s) => (
-                  <SectionCard key={s.id} proposalId={id} section={s} canEdit={editBlocked === null} changedLabel={changedLabel} />
+                  <SectionCard
+                    key={s.id}
+                    proposalId={id}
+                    section={s}
+                    canEdit={editBlocked === null}
+                    canRevise={reviseBlocked === null}
+                    reviseSuggestion={changesRequested && lastComment ? lastComment.body : null}
+                    changedLabel={changedLabel}
+                  />
                 ))}
                 <footer className="border-t border-line px-6 py-8 font-serif text-[17px] text-soft sm:px-16">
                   <p>Warm regards,</p>

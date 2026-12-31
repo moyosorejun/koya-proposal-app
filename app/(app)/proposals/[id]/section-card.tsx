@@ -9,6 +9,7 @@ import { PencilIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import type { UnitChange } from "@/lib/proposal/editor-view";
 import { editSectionAction } from "../actions";
+import { ReviseButton } from "./revise-button";
 import { idle, useActionToast } from "./use-action-toast";
 
 export type SectionView = {
@@ -29,6 +30,8 @@ export type SectionView = {
   changed: boolean;
   /** The paragraphs and list items that changed, to highlight. */
   changedUnits: UnitChange[];
+  /** Claude is revising this section right now (another tab or person). */
+  locked: boolean;
 };
 
 const SOURCE_LABEL: Record<string, string> = { ai_generate: "Claude", ai_regenerate: "Claude", human_edit: "Edited", restore: "Restored" };
@@ -38,12 +41,17 @@ export function SectionCard({
   proposalId,
   section,
   canEdit,
+  canRevise,
+  reviseSuggestion,
   changedLabel,
 }: {
   proposalId: string;
   section: SectionView;
   /** False hides the Edit tool; the rail explains why (it is never a dead button). */
   canEdit: boolean;
+  /** Revise with Claude is allowed (not while waiting for approval, sending or sent). */
+  canRevise: boolean;
+  reviseSuggestion: string | null;
   changedLabel: string;
 }) {
   const [editing, setEditing] = useState(false);
@@ -77,8 +85,9 @@ export function SectionCard({
 
   return (
     <section id={section.key} aria-labelledby={headingId} className="doc-section relative scroll-mt-24 border-t border-line px-6 py-8 first:border-t-0 sm:px-16">
-      {canEdit && !editing && (
-        <div className="doc-tools absolute top-6 right-4 sm:right-6">
+      {canEdit && !editing && !section.locked && (
+        <div className="doc-tools absolute top-6 right-4 flex gap-1 sm:right-6">
+          {canRevise && <ReviseButton proposalId={proposalId} sectionId={section.id} label={section.label} suggestion={reviseSuggestion} />}
           <Button variant="ghost" size="sm" onClick={startEditing} aria-label={`Edit ${section.label}`}>
             <PencilIcon /> Edit
           </Button>
@@ -92,7 +101,7 @@ export function SectionCard({
         </>
       )}
 
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pr-20 text-[12px] font-semibold text-faint">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pr-40 text-[12px] font-semibold text-faint">
         {section.number !== null && !section.groupTitle && <span>{section.number}</span>}
         {section.changed && (
           <>
@@ -103,6 +112,12 @@ export function SectionCard({
         {section.gapCount > 0 && (
           <Chip tone="attention" className="py-0 text-[12px]">
             {section.gapCount} {section.gapCount === 1 ? "gap" : "gaps"}
+          </Chip>
+        )}
+        {section.locked && (
+          <Chip tone="attention" className="py-0 text-[12px]">
+            <span aria-hidden="true" className="mr-1.5 inline-block size-[6px] animate-pulse-dot rounded-full bg-current align-middle" />
+            Claude is revising
           </Chip>
         )}
         {section.flagCount > 0 && (

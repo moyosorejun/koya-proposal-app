@@ -214,3 +214,6 @@ export function milestones(i: MilestoneInput): Milestone[] {
   });
   return list;
 }
+
+/** How long a section revision lock counts as "Claude is revising" (matches LOCK_STALE_MS in the service). */
+export const LOCK_WINDOW_MS = 3 * 60 * 1000;

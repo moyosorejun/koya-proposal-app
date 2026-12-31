@@ -15,6 +15,7 @@ import {
   dismissFactFlag,
   editSection,
   generateDraft,
+  regenerateSection,
   requestChanges,
   sendToClient,
   submitForApproval,
@@ -89,6 +90,19 @@ export async function editSectionAction(_prev: ActionState, formData: FormData):
   if (!input.success) return { ok: false, message: "The edit could not be read. Reload the page and try again.", at: Date.now() };
   const { proposalId, sectionId, version, content } = input.data;
   return done(await editSection(createAdminClient(), s.user, proposalId, sectionId, content, version), proposalId);
+}
+
+// ------------------------------------------------------------------ revise one section (R5)
+
+export async function regenerateAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await signedIn();
+  if (s.error) return s.error;
+  const input = z
+    .object({ proposalId: uuid, sectionId: uuid, instruction: z.string().max(5000) })
+    .safeParse({ proposalId: formData.get("proposalId"), sectionId: formData.get("sectionId"), instruction: formData.get("instruction") ?? "" });
+  if (!input.success) return { ok: false, message: "The request could not be read. Reload the page and try again.", at: Date.now() };
+  const { proposalId, sectionId, instruction } = input.data;
+  return done(await regenerateSection(createAdminClient(), s.user, proposalId, sectionId, instruction, makeClaude), proposalId);
 }
 
 // ------------------------------------------------------------------ fact check (A6)

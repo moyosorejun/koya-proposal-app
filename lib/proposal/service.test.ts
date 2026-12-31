@@ -11,7 +11,7 @@ import { sendMail } from "@/lib/email/send";
 import { loadClientView } from "./client-view";
 import { contentFingerprint } from "./fingerprint";
 import { SECTION_KEYS } from "./sections";
-import { approveProposal, dismissFactFlag, editSection, sendToClient, submitForApproval, type Db } from "./service";
+import { approveProposal, dismissFactFlag, editSection, regenerateSection, sendToClient, submitForApproval, type Db } from "./service";
 
 type Call = { table: string; op: "select" | "update" | "insert" | "delete"; values?: Record<string, unknown>; filters: Array<[string, string, unknown]> };
 type Reply = { data?: unknown; error?: { message: string } | null; count?: number };
@@ -207,6 +207,8 @@ describe("resubmitting after changes were requested", () => {
   const db = (commentReply: Reply) =>
     fakeDb((c) => {
       if (c.table === "approval_comments") return commentReply;
+      // The latest saved version of any section (the sections' updated_at no longer counts).
+      if (c.table === "section_versions") return { data: [{ created_at: "2026-12-31T00:00:00+00:00" }] };
       if (c.table === "proposals" && c.op === "update") return { data: [{ id: "p1" }] };
       if (c.table === "proposals") return { data: proposal({ status: "in_review" }) };
       if (c.table === "proposal_sections") return { data: sections };
@@ -321,5 +323,115 @@ describe("fact check blocks submit and approval until a person resolves it (A6, 
     const rows = calls.filter((c) => c.table === "fact_check_flags" && c.op === "insert").flatMap((c) => c.values as unknown as Record<string, unknown>[]);
     expect(rows.map((x) => x.flagged_value)).toEqual(["£900"]);
     expect(rows[0]).toMatchObject({ dismiss_reason: "Typed by hand by Jordan Ellis.", dismissed_by: "s1" });
+  });
+});
+
+describe("revise one section with Claude (R5, E17, E18, E43)", () => {
+  const answer = (content: string) => ({
+    content: [{ type: "text", text: JSON.stringify({ content, gaps: [], used_supporting_material: [] }) }],
+    stop_reason: "end_turn",
+    usage: { input_tokens: 500, output_tokens: 300 },
+  });
+  const ai = (reply: unknown) => {
+    const create = vi.fn(async () => {
+      if (reply instanceof Error) throw reply;
+      return reply;
+    });
+    return { make: () => ({ client: { messages: { create } } as never, model: "claude-sonnet-5-6" }), create };
+  };
+  const world = (opts: { status?: string; statusAfter?: string; lock?: unknown[]; save?: unknown[] } = {}) => {
+    let proposalReads = 0;
+    return fakeDb((c) => {
+      if (c.table === "proposals" && c.op === "select") {
+        proposalReads += 1;
+        const status = proposalReads > 1 && opts.statusAfter ? opts.statusAfter : (opts.status ?? "in_review");
+        return { data: proposal({ status, approved_fingerprint: status === "approved" ? FP : null }) };
+      }
+      if (c.table === "proposals" && c.op === "update") return { data: [{ id: "p1" }] };
+      if (c.table === "proposal_sections" && c.op === "update") {
+        if (c.values && "content" in c.values) return { data: opts.save ?? [{ id: "sec-4" }] };
+        if (c.values?.locked_at) return { data: opts.lock ?? [{ id: "sec-4" }] };
+        return { data: [{ id: "sec-4" }] };
+      }
+      if (c.table === "proposal_sections") return { data: sections };
+      if (c.op === "insert") return { data: { id: "x" } };
+      if (c.table === "supporting_materials" || c.table === "standard_terms" || c.table === "fact_check_flags") return { data: [] };
+      return {};
+    });
+  };
+  const contentWrites = (calls: Call[]) => calls.filter((c) => c.table === "proposal_sections" && c.op === "update" && c.values && "content" in c.values);
+
+  it("is refused while the proposal waits for approval, before any lock or AI call (E43)", async () => {
+    const { db, calls } = world({ status: "pending_approval" });
+    const { make, create } = ai(answer("x"));
+    const r = await regenerateSection(db, owner, "p1", "sec-4", "Make it shorter", make);
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/waiting for approval/);
+    expect(create).not.toHaveBeenCalled();
+    expect(calls.some((c) => c.op === "update")).toBe(false);
+  });
+
+  it("is refused for a salesperson who does not own the proposal", async () => {
+    const { db } = world();
+    const { make, create } = ai(answer("x"));
+    expect((await regenerateSection(db, { ...owner, id: "s2" }, "p1", "sec-4", "Make it shorter", make)).ok).toBe(false);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("needs an instruction", async () => {
+    const { db } = world();
+    const { make, create } = ai(answer("x"));
+    expect((await regenerateSection(db, owner, "p1", "sec-4", "  ", make)).ok).toBe(false);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("does nothing when the section is already being revised (double click)", async () => {
+    const { db } = world({ lock: [] });
+    const { make, create } = ai(answer("x"));
+    const r = await regenerateSection(db, owner, "p1", "sec-4", "Make it shorter", make);
+    expect(r.message).toMatch(/already being revised/);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("keeps the old text when Claude fails, releases the lock and logs the call (E18)", async () => {
+    const { db, calls } = world();
+    const { make } = ai(Object.assign(new Error("bad request"), { status: 400 }));
+    const r = await regenerateSection(db, owner, "p1", "sec-4", "Make it shorter", make);
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/^Timeline was not changed/);
+    expect(contentWrites(calls)).toHaveLength(0);
+    const release = calls.find((c) => c.table === "proposal_sections" && c.op === "update" && c.values?.locked_at === null)!;
+    expect(release.filters.some(([f, col]) => f === "eq" && col === "locked_at")).toBe(true);
+    const logged = calls.find((c) => c.table === "ai_calls")!;
+    expect(logged.values).toMatchObject({ purpose: "regenerate", section_key: "timeline", status: "error" });
+  });
+
+  it("changes only that section, as a new version with the instruction, names filled by code (E17)", async () => {
+    const { db, calls } = world();
+    const { make } = ai(answer("Eight weeks for {{company_name}}, starting after the call."));
+    const r = await regenerateSection(db, owner, "p1", "sec-4", "Make it warmer", make);
+    expect(r.ok).toBe(true);
+    const writes = contentWrites(calls);
+    expect(writes).toHaveLength(1);
+    expect(writes[0].filters).toContainEqual(["eq", "id", "sec-4"]);
+    expect(writes[0].values).toMatchObject({ content: "Eight weeks for Harbourline Foods, starting after the call.", current_version: 2, locked_at: null });
+    const version = calls.find((c) => c.table === "section_versions" && c.op === "insert")!;
+    expect(version.values).toMatchObject({ source: "ai_regenerate", instruction: "Make it warmer", version: 2 });
+  });
+
+  it("writes nothing if the proposal was submitted while Claude was writing", async () => {
+    const { db, calls } = world({ statusAfter: "pending_approval" });
+    const { make } = ai(answer("New text"));
+    const r = await regenerateSection(db, owner, "p1", "sec-4", "Make it warmer", make);
+    expect(r.ok).toBe(false);
+    expect(contentWrites(calls)).toHaveLength(0);
+  });
+
+  it("clears an approval before writing the revised text", async () => {
+    const { db, calls } = world({ status: "approved" });
+    const { make } = ai(answer("New text"));
+    expect((await regenerateSection(db, approver, "p1", "sec-4", "Make it warmer", make)).ok).toBe(true);
+    const order = calls.filter((c) => c.op === "update" && (c.table === "proposals" || (c.values && "content" in c.values))).map((c) => c.table);
+    expect(order).toEqual(["proposals", "proposal_sections"]);
   });
 });

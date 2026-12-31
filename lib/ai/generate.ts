@@ -38,7 +38,7 @@ export type CallRecord = {
   status: "success" | "error";
   error_code: string | null;
   output: string | null;
-  purpose: "generate" | "repair";
+  purpose: "generate" | "regenerate" | "fill" | "repair";
 };
 
 export type GenerateResult =
@@ -80,9 +80,35 @@ const textOf = (reply: ClaudeReply) =>
     .map((b) => b.text)
     .join("");
 
-export async function generateProposal({ client, model, intake, supportingText, sleep, now = Date.now }: Options): Promise<GenerateResult> {
+type StructuredOptions<T> = {
+  client: MessagesClient;
+  model: string;
+  system: string;
+  userMessage: string;
+  jsonSchema: unknown;
+  read: (text: string) => { ok: true; value: T } | { ok: false; problem: string };
+  repairMessage: string;
+  purpose: Exclude<CallRecord["purpose"], "repair">;
+  maxTokens: number;
+  effort: "low" | "medium" | "high";
+  refusalMessage: string;
+  unreadableMessage: string;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+};
+
+export type StructuredResult<T> =
+  | { ok: true; output: T; calls: CallRecord[]; repaired: boolean }
+  | { ok: false; errorCode: string; message: string; calls: CallRecord[] };
+
+/**
+ * One Claude call that must answer in a JSON shape, plus at most one repair call when the answer
+ * cannot be read (the only allowed extra call, CLAUDE.md rule 9, D13). Shared by the full draft,
+ * a section revision and "Fill from document", so all three follow the same retry and logging rules.
+ */
+export async function runStructured<T>(o: StructuredOptions<T>): Promise<StructuredResult<T>> {
+  const { client, model, sleep, now = Date.now } = o;
   const calls: CallRecord[] = [];
-  const userMessage = buildUserMessage(intake, supportingText);
 
   const call = async (content: string, purpose: CallRecord["purpose"]) => {
     const started = now();
@@ -94,10 +120,10 @@ export async function generateProposal({ client, model, intake, supportingText, 
           return client.messages.create(
             {
               model,
-              max_tokens: MAX_TOKENS,
-              system: SYSTEM_PROMPT,
+              max_tokens: o.maxTokens,
+              system: o.system,
               messages: [{ role: "user", content }],
-              output_config: { effort: "medium", format: { type: "json_schema", schema: generationJsonSchema } },
+              output_config: { effort: o.effort, format: { type: "json_schema", schema: o.jsonSchema } },
             },
             // The SDK's own retries are off: withRetry does it, so every attempt is counted and logged.
             { timeout: CALL_TIMEOUT_MS, maxRetries: 0 },
@@ -138,35 +164,56 @@ export async function generateProposal({ client, model, intake, supportingText, 
     }
   };
 
-  const first = await call(userMessage, "generate");
+  const first = await call(o.userMessage, o.purpose);
   if (!first.ok) return { ok: false, errorCode: first.code, message: first.message, calls };
 
   if (first.reply.stop_reason === "refusal") {
     first.record.status = "error";
     first.record.error_code = "refusal";
-    return { ok: false, errorCode: "refusal", message: "The AI declined to write this proposal. Check the intake and supporting material, then retry.", calls };
+    return { ok: false, errorCode: "refusal", message: o.refusalMessage, calls };
   }
 
-  const read = readGeneration(first.text);
+  const read = o.read(first.text);
   if (read.ok) return { ok: true, output: read.value, calls, repaired: false };
 
-  // One repair call (the only allowed extra call, D13). The bad answer goes back as quoted data
-  // in a new single-turn request, so no earlier assistant turn has to be replayed.
+  // The bad answer goes back as quoted data in a new single-turn request, so no earlier assistant
+  // turn has to be replayed.
   first.record.status = "error";
   first.record.error_code = first.reply.stop_reason === "max_tokens" ? "max_tokens" : "malformed_json";
-  const repairContent = `${userMessage}\n\nA previous attempt produced this answer, which was not valid JSON in the required shape (${read.problem}):\n<previous_answer>\n${first.text.slice(0, 30000)}\n</previous_answer>\n\n${REPAIR_MESSAGE}`;
+  const repairContent = `${o.userMessage}
+
+A previous attempt produced this answer, which was not valid JSON in the required shape (${read.problem}):
+<previous_answer>
+${first.text.slice(0, 30000)}
+</previous_answer>
+
+${o.repairMessage}`;
   const second = await call(repairContent, "repair");
   if (!second.ok) return { ok: false, errorCode: second.code, message: second.message, calls };
 
-  const reread = readGeneration(second.text);
+  const reread = o.read(second.text);
   if (reread.ok) return { ok: true, output: reread.value, calls, repaired: true };
 
   second.record.status = "error";
   second.record.error_code = "malformed_json";
-  return {
-    ok: false,
-    errorCode: "malformed_json",
-    message: "The AI answer could not be read, even after one repair attempt. Click Retry to generate again.",
-    calls,
-  };
+  return { ok: false, errorCode: "malformed_json", message: o.unreadableMessage, calls };
+}
+
+export async function generateProposal({ client, model, intake, supportingText, sleep, now }: Options): Promise<GenerateResult> {
+  return runStructured({
+    client,
+    model,
+    system: SYSTEM_PROMPT,
+    userMessage: buildUserMessage(intake, supportingText),
+    jsonSchema: generationJsonSchema,
+    read: readGeneration,
+    repairMessage: REPAIR_MESSAGE,
+    purpose: "generate",
+    maxTokens: MAX_TOKENS,
+    effort: "medium",
+    refusalMessage: "The AI declined to write this proposal. Check the intake and supporting material, then retry.",
+    unreadableMessage: "The AI answer could not be read, even after one repair attempt. Click Retry to generate again.",
+    sleep,
+    now,
+  });
 }

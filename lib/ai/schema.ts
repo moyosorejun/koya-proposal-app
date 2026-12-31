@@ -45,3 +45,40 @@ export function readGeneration(text: string): { ok: true; value: GenerationOutpu
   }
   return { ok: true, value: parsed.data };
 }
+
+// ------------------------------------------------------------------ Revise one section (R5)
+
+export const reviseSchema = z.object({
+  content: z.string().min(1),
+  gaps: z.array(z.string()),
+  used_supporting_material: z.array(z.string()),
+});
+export type ReviseOutput = z.infer<typeof reviseSchema>;
+
+export const reviseJsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["content", "gaps", "used_supporting_material"],
+  properties: {
+    content: { type: "string" },
+    gaps: { type: "array", items: { type: "string" } },
+    used_supporting_material: { type: "array", items: { type: "string" } },
+  },
+} as const;
+
+/** Reads any JSON answer against a zod shape, with the same tolerance as readGeneration. */
+export function readJson<T>(schema: z.ZodType<T>, text: string): { ok: true; value: T } | { ok: false; problem: string } {
+  const trimmed = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  let data: unknown;
+  try {
+    data = JSON.parse(trimmed);
+  } catch {
+    return { ok: false, problem: "The answer was not valid JSON." };
+  }
+  const parsed = schema.safeParse(data);
+  if (!parsed.success) {
+    const first = parsed.error.issues[0];
+    return { ok: false, problem: `The answer did not match the expected shape (${first?.path.join(".") || "root"}: ${first?.message}).` };
+  }
+  return { ok: true, value: parsed.data };
+}
