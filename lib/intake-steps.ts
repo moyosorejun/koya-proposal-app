@@ -69,6 +69,8 @@ export function readiness(values: Record<string, string>) {
     const v = (values[f] ?? "").trim();
     if (!v) return { field: f, problem: "missing" as const };
     if (VAGUE.test(v) || v.split(/\s+/).length < 2) return { field: f, problem: "looks thin" as const };
+    // Claude never invents a price, so pricing with no number in it ends up as a [Needs input] gap anyway.
+    if (f === "estimated_pricing" && !/\d/.test(v)) return { field: f, problem: "has no figure" as const };
     return { field: f, problem: null };
   }).filter((r) => r.problem);
 }
@@ -77,6 +79,14 @@ export function readiness(values: Record<string, string>) {
 export function filledCount(values: Record<string, string>, step: StepIndex): { filled: number; total: number } {
   const fields = STEPS[step].fields.filter((f) => f !== "supporting_text");
   return { filled: fields.filter((f) => (values[f] ?? "").trim()).length, total: fields.length };
+}
+
+/**
+ * True when a saved draft holds something the person actually typed. The form saves itself as soon as it
+ * opens, with the salesperson name already filled in, so that alone is not worth a "restored" message.
+ */
+export function hasTyping(saved: Record<string, string>, defaults: Record<string, string>): boolean {
+  return Object.entries(saved).some(([k, v]) => v.trim() !== "" && v.trim() !== (defaults[k] ?? "").trim());
 }
 
 /** The draft kept in this browser tab (sessionStorage) so a reload does not lose the typing. */

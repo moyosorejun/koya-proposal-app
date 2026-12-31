@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Form from "next/form";
 import Link from "next/link";
 import { io } from "next/cache";
 import { Suspense } from "react";
@@ -32,6 +33,7 @@ import {
   type WaitingKind,
 } from "@/lib/proposal/dashboard";
 import { DASHBOARD_LIMIT, loadDashboard } from "@/lib/proposal/dashboard-data";
+import { viewerTimeZone } from "@/lib/time-zone-server";
 
 export const metadata: Metadata = { title: "Proposals | Koya Proposals" };
 
@@ -88,19 +90,20 @@ async function Dashboard({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   const tab = parseTab(params.tab);
   const query = normaliseQuery(params.q);
+  const timeZone = await viewerTimeZone();
   await io();
   const now = new Date();
   const firstName = user.fullName.trim().split(/\s+/)[0] || user.fullName;
-  const today = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/London" });
+  const today = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone });
 
   const data = await loadDashboard();
 
   const header = (
     <div className="mb-7 flex animate-fade-in flex-wrap items-end justify-between gap-5">
       <div>
-        <p className="text-[13.5px] text-faint">{today}</p>
+        <p className="mb-1.5 text-[13.5px] text-faint">{today}</p>
         <h1 className="font-serif text-[34px] leading-[1.1] font-medium tracking-[-0.015em] text-ink">
-          {greeting(now)}, {firstName}
+          {greeting(now, timeZone)}, {firstName}
         </h1>
       </div>
       <ButtonLink href="/proposals/new" className="h-10">
@@ -171,26 +174,34 @@ async function Dashboard({ searchParams }: { searchParams: SearchParams }) {
       )}
 
       <div className="mb-1 flex animate-fade-in flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line [animation-delay:100ms]">
-        <nav aria-label="Filter proposals" className="-mb-px flex max-w-full gap-[22px] overflow-x-auto">
+        <nav aria-label="Filter proposals" className="-mb-px flex max-w-full gap-4 overflow-x-auto [scrollbar-width:none] sm:gap-[22px] [&::-webkit-scrollbar]:hidden">
           {TABS.map((t) => {
             const on = t.key === tab;
             return (
               <Link
                 key={t.key}
                 href={dashboardHref(t.key, query)}
+                scroll={false}
                 aria-current={on ? "page" : undefined}
                 className={cn(
                   "border-b-2 pt-2.5 pb-3 whitespace-nowrap transition-colors",
                   on ? "border-primary font-semibold text-primary" : "border-transparent font-medium text-soft hover:text-ink",
                 )}
               >
-                {t.label}
+                {"short" in t ? (
+                  <>
+                    <span className="sm:hidden">{t.short}</span>
+                    <span className="hidden sm:inline">{t.label}</span>
+                  </>
+                ) : (
+                  t.label
+                )}
                 <span className={cn("tabular ml-[5px] font-medium", on ? "text-primary" : "text-faint")}>{counts[t.key]}</span>
               </Link>
             );
           })}
         </nav>
-        <form action="/proposals" role="search" className="mb-2 flex w-full items-center gap-2 rounded-control border border-line bg-surface px-2.5 text-[13.5px] focus-within:border-primary sm:w-[220px]">
+        <Form action="/proposals" scroll={false} role="search" className="mb-2 flex w-full items-center gap-2 rounded-control border border-line bg-surface px-2.5 text-[13.5px] focus-within:border-primary sm:w-[220px]">
           {tab !== "all" && <input type="hidden" name="tab" value={tab} />}
           <SearchIcon className="shrink-0 text-faint" />
           <label htmlFor="q" className="sr-only">
@@ -205,7 +216,7 @@ async function Dashboard({ searchParams }: { searchParams: SearchParams }) {
             placeholder="Search clients"
             className="h-8 min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-faint"
           />
-        </form>
+        </Form>
       </div>
 
       {visible.length === 0 ? (
@@ -214,7 +225,7 @@ async function Dashboard({ searchParams }: { searchParams: SearchParams }) {
           <p className="mt-1 text-soft">
             {query ? "Check the spelling, or search by the client's or the company's name." : "Proposals move into this tab as their status changes."}
           </p>
-          <Link href={query ? dashboardHref(tab, "") : "/proposals"} className="mt-3 inline-block font-semibold text-primary hover:underline">
+          <Link href={query ? dashboardHref(tab, "") : "/proposals"} scroll={false} className="mt-3 inline-block font-semibold text-primary hover:underline">
             {query ? "Clear the search" : "Show all proposals"}
           </Link>
         </div>
@@ -276,7 +287,7 @@ async function Dashboard({ searchParams }: { searchParams: SearchParams }) {
                     </td>
                     <td className="hidden px-3 py-3.5 text-right whitespace-nowrap sm:table-cell">
                       <time dateTime={r.updated_at} className="row-time tabular text-faint">
-                        {relativeTime(r.updated_at, now)}
+                        {relativeTime(r.updated_at, now, timeZone)}
                       </time>
                       <span className="row-quick animate-fade-in text-[13px] font-semibold text-primary" aria-hidden="true">
                         {v.quick} →

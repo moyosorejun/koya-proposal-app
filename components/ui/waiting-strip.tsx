@@ -26,12 +26,12 @@ export function WaitingStrip({
       <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-stat bg-white/15">
         {icon}
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-[200px] flex-1">
         <p className="text-[12.5px] font-semibold text-on-primary-faint">Waiting on you{more ? ` · ${more}` : ""}</p>
         <p className="text-base font-bold">{title}</p>
         <p className="text-[13.5px] text-on-primary-faint">{detail}</p>
       </div>
-      <Link href={href} className="inline-flex h-9 items-center rounded-control bg-white px-3.5 text-sm font-semibold text-primary-ink transition-colors hover:bg-tint">
+      <Link href={href} className="inline-flex h-9 w-full items-center justify-center rounded-control bg-white sm:w-auto px-3.5 text-sm font-semibold text-primary-ink transition-colors hover:bg-tint">
         {actionLabel}
       </Link>
     </section>

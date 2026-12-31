@@ -36,9 +36,10 @@ export function navItemsFor(user: { isAdmin: boolean } | null, counts: { approva
 export function activeHref(items: NavItem[], pathname: string | null, tab: string | null): string | null {
   if (pathname === null) return null;
   if (pathname === "/proposals" && tab === "awaiting" && items.some((i) => i.href === "/proposals?tab=awaiting")) return "/proposals?tab=awaiting";
+  // Links with a query (Approvals) only match through the exact case above, so two links are never highlighted at once.
   const match = items
-    .map((i) => i.href.split("?")[0])
-    .filter((href) => pathname === href || pathname.startsWith(`${href}/`))
+    .map((i) => i.href)
+    .filter((href) => !href.includes("?") && (pathname === href || pathname.startsWith(`${href}/`)))
     .sort((a, b) => b.length - a.length)[0];
   return match ?? null;
 }

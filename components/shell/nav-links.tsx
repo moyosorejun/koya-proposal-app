@@ -32,7 +32,7 @@ function NavList({ items, active, onNavigate }: { items: NavItem[]; active: stri
   const main = items.filter((i) => i.group !== "workspace");
   const workspace = items.filter((i) => i.group === "workspace");
   const link = (item: NavItem) => {
-    const isActive = item.href === active || item.href.split("?")[0] === active;
+    const isActive = item.href === active;
     return (
       <li key={item.href}>
         <Link

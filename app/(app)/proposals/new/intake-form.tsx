@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -8,11 +8,18 @@ import { Field } from "@/components/ui/field";
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, ZapIcon } from "@/components/ui/icons";
 import { useElapsedSeconds } from "@/components/ui/use-elapsed";
 import { cn } from "@/lib/cn";
-import { FIELD_EXAMPLES, FIELD_HINTS, FIELD_LABELS, LIMITS, REQUIRED_FIELDS, type FieldErrors, type IntakeField } from "@/lib/intake";
-import { DRAFT_KEY, filledCount, firstStepWithError, parseDraft, readiness, STEPS, validateStep, type FormField, type StepIndex } from "@/lib/intake-steps";
+import { FIELD_EXAMPLES, FIELD_HINTS, FIELD_LABELS, latestAllowedCallDate, LIMITS, REQUIRED_FIELDS, type FieldErrors, type IntakeField } from "@/lib/intake";
+import { DRAFT_KEY, filledCount, hasTyping, firstStepWithError, parseDraft, readiness, STEPS, validateStep, type FormField, type StepIndex } from "@/lib/intake-steps";
 import { createAndGenerate, type IntakeState } from "../actions";
 
 const initial: IntakeState = { error: null, fieldErrors: {}, values: {} };
+/** Today in the person's own time zone, as YYYY-MM-DD: the latest date the picker offers. */
+function localToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+const noSubscribe = () => () => {};
+
 const MULTILINE: FormField[] = ["client_needs_summary", "project_scope", "goals_and_objectives", "recommended_services", "proposed_timeline", "estimated_pricing", "supporting_text"];
 
 export function IntakeForm({ defaultSalesperson }: { defaultSalesperson: string }) {
@@ -47,14 +54,16 @@ function IntakeFormBody({
   const moved = useRef(false);
   const seconds = useElapsedSeconds(pending);
   const problems = readiness(values);
-  const today = new Date().toISOString().slice(0, 10);
+  // The server cannot know the visitor's time zone, so its HTML uses the server rule (today plus one day, D37);
+  // the browser then swaps in its own local date. toISOString() would give the UTC date, which is still yesterday for anyone ahead of UTC just after midnight (Lagos at 00:30).
+  const today = useSyncExternalStore(noSubscribe, localToday, () => latestAllowedCallDate());
 
   // A reload or an accidental back does not lose the typing: the draft lives in this tab only
   // (sessionStorage, cleared when the tab closes or the form is sent).
   useEffect(() => {
     if (state.at) return;
     const saved = parseDraft(window.sessionStorage.getItem(DRAFT_KEY));
-    if (saved) {
+    if (saved && hasTyping(saved, { salesperson_name: defaultSalesperson })) {
       // Restoring once after mount is deliberate: sessionStorage does not exist during server rendering,
       // so reading it in render would make the server and browser HTML differ.
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -255,7 +264,7 @@ function IntakeFormBody({
               <div className="rounded-control border border-line bg-page p-4">
                 <h3 className="text-[13.5px] font-semibold text-ink">Before Claude writes</h3>
                 {problems.length === 0 ? (
-                  <p className="mt-1 text-sm font-medium text-mint-ink">Everything Claude needs is here.</p>
+                  <p className="mt-1 text-sm font-medium text-mint-ink">Every detail field has something in it. Anything Claude cannot find in what you typed is still marked [Needs input] for you to fill.</p>
                 ) : (
                   <ul className="mt-2 flex flex-wrap gap-2" aria-label="Fields that are missing or thin">
                     {problems.map((p) => (

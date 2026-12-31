@@ -2,6 +2,7 @@
 // tabs, the four figures (A21, pulled forward from Phase 4), the role-aware
 // "Waiting on you" strip, and each row's context line and quick action.
 // The page loads the rows (lib/proposal/dashboard-data.ts) and passes them in here.
+import { DEFAULT_TIME_ZONE } from "@/lib/time-zone";
 import type { ProposalStatus } from "@/lib/status";
 
 export type DashProposal = {
@@ -46,7 +47,7 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /** "Just now", "12 min ago", "3 h ago", "Yesterday", "4 days ago", then "12 Dec". */
-export function relativeTime(iso: string, now: Date): string {
+export function relativeTime(iso: string, now: Date, timeZone: string = DEFAULT_TIME_ZONE): string {
   const then = new Date(iso);
   const ms = now.getTime() - then.getTime();
   if (Number.isNaN(ms)) return "";
@@ -55,7 +56,7 @@ export function relativeTime(iso: string, now: Date): string {
   if (ms < DAY) return `${Math.floor(ms / HOUR)} h ago`;
   if (ms < 2 * DAY) return "Yesterday";
   if (ms < 7 * DAY) return `${Math.floor(ms / DAY)} days ago`;
-  return then.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/London" });
+  return then.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone });
 }
 
 /** A wait or a duration in words: "under a minute", "41 minutes", "3 hours", "2 days". */
@@ -97,10 +98,11 @@ export function hasChangesRequested(p: Pick<DashProposal, "id" | "status">, fact
 export const TABS = [
   { key: "all", label: "All", statuses: null },
   { key: "drafting", label: "Drafting", statuses: ["draft", "generating", "generation_failed", "in_review"] },
-  { key: "awaiting", label: "Awaiting approval", statuses: ["pending_approval"] },
+  // `short` is the label on phone widths, so all five tabs fit without sideways scrolling.
+  { key: "awaiting", label: "Awaiting approval", short: "Awaiting", statuses: ["pending_approval"] },
   { key: "approved", label: "Approved", statuses: ["approved", "sending", "send_failed"] },
   { key: "sent", label: "Sent", statuses: ["sent"] },
-] as const satisfies readonly { key: string; label: string; statuses: readonly ProposalStatus[] | null }[];
+] as const satisfies readonly { key: string; label: string; short?: string; statuses: readonly ProposalStatus[] | null }[];
 
 export type TabKey = (typeof TABS)[number]["key"];
 
@@ -341,9 +343,9 @@ export function rowView(r: DashProposal, facts: DashFacts, viewer: Viewer, now: 
   return { detail, attention, quick, changesRequested: changes };
 }
 
-/** "Good morning", "Good afternoon" or "Good evening", by the hour in London. */
-export function greeting(now: Date): string {
-  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Europe/London" }).format(now));
+/** "Good morning", "Good afternoon" or "Good evening", by the hour in the viewer's time zone. */
+export function greeting(now: Date, timeZone: string = DEFAULT_TIME_ZONE): string {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone }).format(now));
   if (hour < 12) return "Good morning";
   if (hour < 18) return "Good afternoon";
   return "Good evening";

@@ -23,6 +23,7 @@ import { canApprove, canEdit, canGenerate, canRequestChanges, canSend, canSubmit
 import { DOCUMENT_LAYOUT, findNeedsInput, SECTION_KEYS, SECTION_LABELS, type SectionKey } from "@/lib/proposal/sections";
 import { isProposalStatus, type ProposalStatus } from "@/lib/status";
 import { createClient } from "@/lib/supabase/server";
+import { viewerTimeZone } from "@/lib/time-zone-server";
 import { ActionsPanel } from "./actions-panel";
 import { ContentsMenu, type ContentsItem } from "./contents-menu";
 import { AutoRefresh, SinceSeconds } from "./live-status";
@@ -125,6 +126,7 @@ async function Editor({ params }: { params: Params }) {
   const latestSource = new Map<string, string>();
   for (const v of versions) if (!latestSource.has(v.section_id)) latestSource.set(v.section_id, v.source);
 
+  const timeZone = await viewerTimeZone();
   await io();
   const now = new Date();
 
@@ -277,7 +279,7 @@ async function Editor({ params }: { params: Params }) {
             <Alert title={status === "generation_failed" ? "The draft could not be generated." : "The proposal was not sent."}>{p.last_error}</Alert>
           )}
           {changesRequested && lastComment && !(isApprover && !isOwner) && (
-            <Alert tone="attention" title={`${nameOf(lastComment.author_id) ?? "An approver"} (Approver) asked for changes, ${relativeTime(lastComment.created_at, now).toLowerCase()}`}>
+            <Alert tone="attention" title={`${nameOf(lastComment.author_id) ?? "An approver"} (Approver) asked for changes, ${relativeTime(lastComment.created_at, now, timeZone).toLowerCase()}`}>
               “{lastComment.body}”
             </Alert>
           )}
@@ -353,7 +355,7 @@ async function Editor({ params }: { params: Params }) {
             {status === "sent" && (
               <p className="mt-2 text-soft">
                 {p.first_viewed_at
-                  ? `The client opened it ${relativeTime(p.first_viewed_at, now).toLowerCase()} (${p.view_count} ${p.view_count === 1 ? "view" : "views"}). Your own visits are not counted.`
+                  ? `The client opened it ${relativeTime(p.first_viewed_at, now, timeZone).toLowerCase()} (${p.view_count} ${p.view_count === 1 ? "view" : "views"}). Your own visits are not counted.`
                   : "The client has not opened it yet. Your own visits are not counted."}
               </p>
             )}
@@ -382,7 +384,7 @@ async function Editor({ params }: { params: Params }) {
                 {status === "pending_approval" ? (
                   <>
                     <b className="font-semibold text-ink">{nameOf(p.created_by) ?? p.salesperson_name}</b> ({ROLE_WORD[ownerRole ?? "salesperson"]}) resubmitted this{" "}
-                    {relativeTime(p.status_changed_at, now).toLowerCase()}, after {isApprover && !isOwner ? "your" : "the"} comment.
+                    {relativeTime(p.status_changed_at, now, timeZone).toLowerCase()}, after {isApprover && !isOwner ? "your" : "the"} comment.
                   </>
                 ) : (
                   <>Since the comment:</>
@@ -427,10 +429,10 @@ async function Editor({ params }: { params: Params }) {
                   </span>
                   {m.at ? (
                     <time dateTime={m.at} className="tabular text-[12px] font-normal text-faint">
-                      {relativeTime(m.at, now)}
+                      {relativeTime(m.at, now, timeZone)}
                     </time>
                   ) : m.state === "now" ? (
-                    <span className="text-[12px] font-normal text-faint">now</span>
+                    <span className="text-[12px] font-normal text-faint">Up next</span>
                   ) : (
                     <span />
                   )}
@@ -450,7 +452,7 @@ async function Editor({ params }: { params: Params }) {
                         <Initials name={author?.name ?? "?"} role={author?.role} size="sm" />
                         <b className="font-semibold text-ink">{author?.name ?? "Former user"}</b>
                         <span className="text-[12px] text-faint">
-                          {author ? ROLE_WORD[author.role] : ""} · {relativeTime(c.created_at, now)}
+                          {author ? ROLE_WORD[author.role] : ""} · {relativeTime(c.created_at, now, timeZone)}
                         </span>
                       </div>
                       <p className="mt-1 ml-8 whitespace-pre-line text-soft">{c.body}</p>
@@ -476,12 +478,12 @@ async function Editor({ params }: { params: Params }) {
             {events.length === 0 ? (
               <p className="text-soft">Nothing logged yet.</p>
             ) : (
-              <ActivityList events={events.slice(0, 8)} now={now} nameOf={nameOf} />
+              <ActivityList events={events.slice(0, 8)} now={now} timeZone={timeZone} nameOf={nameOf} />
             )}
             {events.length > 8 && (
               <details className="mt-1">
                 <summary className="cursor-pointer py-1 font-semibold text-primary hover:underline">Show all {events.length} entries</summary>
-                <ActivityList events={events.slice(8)} now={now} nameOf={nameOf} />
+                <ActivityList events={events.slice(8)} now={now} timeZone={timeZone} nameOf={nameOf} />
               </details>
             )}
           </RailBlock>
@@ -502,7 +504,7 @@ function RailBlock({ title, children, last = false }: { title: string; children:
 
 type EventRow = { id: string; type: string; status: string; message: string; created_at: string; actor_id: string | null };
 
-function ActivityList({ events, now, nameOf }: { events: EventRow[]; now: Date; nameOf: (id: string | null | undefined) => string | undefined }) {
+function ActivityList({ events, now, timeZone, nameOf }: { events: EventRow[]; now: Date; timeZone: string; nameOf: (id: string | null | undefined) => string | undefined }) {
   return (
     <ol className="flex flex-col">
       {events.map((e) => (
@@ -517,8 +519,8 @@ function ActivityList({ events, now, nameOf }: { events: EventRow[]; now: Date; 
               {e.message}
             </p>
             <p className="text-[12px] text-faint">
-              <time dateTime={e.created_at} title={new Date(e.created_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" })}>
-                {relativeTime(e.created_at, now)}
+              <time dateTime={e.created_at} title={new Date(e.created_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone })}>
+                {relativeTime(e.created_at, now, timeZone)}
               </time>
               {e.actor_id && nameOf(e.actor_id) ? ` · ${nameOf(e.actor_id)}` : ""}
             </p>

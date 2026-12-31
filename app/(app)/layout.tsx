@@ -2,6 +2,7 @@ import Link from "next/link";
 import { cache, Suspense } from "react";
 import { MobileMenu } from "@/components/shell/mobile-menu";
 import { navItemsFor } from "@/components/shell/nav-items";
+import { TimeZoneSync } from "@/components/shell/time-zone-sync";
 import { NavLinks, NavLinksStatic } from "@/components/shell/nav-links";
 import { ButtonLink } from "@/components/ui/button";
 import { LogOutIcon, PlusIcon } from "@/components/ui/icons";
@@ -19,6 +20,7 @@ import { signOut } from "./actions";
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <ToastProvider>
+      <TimeZoneSync />
       <div className="grid min-h-full flex-1 md:grid-cols-[224px_minmax(0,1fr)]">
         <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-surface px-3 py-[18px] md:flex">
           <SidebarBody />

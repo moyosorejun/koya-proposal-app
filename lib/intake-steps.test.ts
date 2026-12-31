@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FIELD_EXAMPLES, FIELD_HINTS, INTAKE_FIELDS } from "./intake";
-import { filledCount, firstStepWithError, parseDraft, readiness, STEPS, stepOf, validateStep } from "./intake-steps";
+import { filledCount, firstStepWithError, hasTyping, parseDraft, readiness, STEPS, stepOf, validateStep } from "./intake-steps";
 
 const NOW = new Date("2026-12-30T12:00:00Z");
 const good = {
@@ -95,5 +95,22 @@ describe("parseDraft (restoring typing after a reload)", () => {
 
   it("caps very long saved values", () => {
     expect(parseDraft(JSON.stringify({ supporting_text: "x".repeat(50_000) }))?.supporting_text).toHaveLength(25_000);
+  });
+});
+
+describe("fixes from the 31 Dec side-panel test", () => {
+  it("flags pricing that has words but no figure (it would only become a [Needs input] gap)", () => {
+    const byField = (v: Record<string, string>) => Object.fromEntries(readiness(v).map((x) => [x.field, x.problem]));
+    expect(byField({ estimated_pricing: "To be agreed after the call" }).estimated_pricing).toBe("has no figure");
+    expect(byField({ estimated_pricing: "15% of first-year salary" }).estimated_pricing).toBeUndefined();
+    expect(byField({ estimated_pricing: "£4,500 per hire" }).estimated_pricing).toBeUndefined();
+  });
+
+  it("does not call a draft 'restored' when it only holds the pre-filled salesperson name", () => {
+    const defaults = { salesperson_name: "Jordan Ellis" };
+    expect(hasTyping({ salesperson_name: "Jordan Ellis" }, defaults)).toBe(false);
+    expect(hasTyping({ salesperson_name: " Jordan Ellis ", client_name: "  " }, defaults)).toBe(false);
+    expect(hasTyping({ salesperson_name: "Jordan Ellis", client_name: "Priya" }, defaults)).toBe(true);
+    expect(hasTyping({ salesperson_name: "Sam Lee" }, defaults)).toBe(true);
   });
 });
