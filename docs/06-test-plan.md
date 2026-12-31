@@ -14,7 +14,7 @@ Evidence folder (Google Drive, "anyone with the link can view"): `<add link, the
 | 4 | Section regeneration | Regenerate Deliverables with "make it shorter" | Only Deliverables changes; version 2 in history; others unchanged | | | | |
 | 5 | Human approval | Salesperson tries to send before approval; tries to self-approve | Both refused and logged; approver approves | | | | |
 | 6 | Delivery and logging | After approval, the owning salesperson (or an approver) clicks Send | Email received with link + PDF; link opens in private window; status `sent`; one `sent` row in `deliveries`; timeline complete | | | | |
-| 7 | Failure handling | Force SMTP failure (TEST MODE), then retry | `send_failed` with clear message and error code in timeline; TEST MODE use logged; retry succeeds | | | | |
+| 7 | Failure handling (the PRD's four: document creation, approval, email delivery, logging) | On Health, arm each TEST MODE switch in turn and do the action once: **pdf** then Send; **approval** then Approve; **smtp** then Send; **logging** then any step. Then do the action again | Each: a specific message naming what failed and what to do; the proposal left recoverable (`send_failed`, or still `pending_approval`); Activity shows "TEST MODE ... was forced" and the failure with its code (logging: the step's message says logging failed); the red banner while armed; the next try works. For the email, Retry sends once | | | | |
 
 ## Extra tests (from 04-edge-cases.md)
 
@@ -31,3 +31,15 @@ Evidence folder (Google Drive, "anyone with the link can view"): `<add link, the
 | E39 uncertain send needs "not sent" confirmation | | |
 | E42 TEST MODE affects only the next action | | |
 | E43 regenerate refused while pending approval | | |
+| E18 revise fails, the section keeps its text (TEST MODE `ai_regenerate`) | | |
+| E20 two people edit one section: the second save is refused with "someone else changed this section" (private window for the second account) | | |
+| E28 PDF fails, nothing emailed (TEST MODE `pdf`) | | |
+| E29 email server refuses, Retry is safe (TEST MODE `smtp`) | | |
+| E34 logging fails, the step says so (TEST MODE `logging`) | | |
+| E35 Health shows each source, with the database check | | |
+| E39 email times out after hand-over: uncertain, tick box before Retry (TEST MODE `smtp_uncertain`) | | |
+| E40 save fails after Claude wrote: Recover draft, no new Claude call (TEST MODE `db_save`) | | |
+| E41 stuck in generating: reload shows "Timed out, please retry" (TEST MODE `stuck`) | | |
+| Sign-in service unreachable: clear message, no "wrong password" (TEST MODE `auth`) | | |
+| Daily job route: 401 without the secret (curl), Run check now writes a heartbeat | | |
+| Test inbox on: send dialog and banner say so, email lands in koyaops+client | | |

@@ -133,10 +133,11 @@ export async function runStructured<T>(o: StructuredOptions<T>): Promise<Structu
     try {
       const { value, attempts: used } = await withRetry(
         () => {
-          attempts += 1;
           // Each try gets the normal limit or whatever is left of the budget, whichever is shorter.
+          // A try the budget stops is not counted: ai_calls.attempts is the calls that reached Claude.
           const left = deadlineAt - now();
           if (left < 5_000) throw new BudgetExceeded();
+          attempts += 1;
           return client.messages.create(
             {
               model,
@@ -174,7 +175,8 @@ export async function runStructured<T>(o: StructuredOptions<T>): Promise<Structu
         output_tokens: 0,
         cost_usd: 0,
         duration_ms: Math.max(0, now() - started),
-        attempts: Math.max(1, err instanceof RetryError ? err.attempts : attempts),
+        // Counted here, not by withRetry, so a try the budget stopped before it reached Claude is left out.
+        attempts: Math.max(1, attempts),
         status: "error",
         error_code: code,
         output: null,

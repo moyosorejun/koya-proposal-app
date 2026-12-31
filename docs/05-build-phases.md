@@ -217,6 +217,8 @@ Edge cases Tested in `10-edge-case-coverage.md`: **E3, E4, E8, E9, E10, E15, E17
 
 **Prompt:** `Start Phase 4. Plan first.`
 
+**Split (Mo, 31 Dec):** Phase 4a is safety first: every source the app depends on gets a designed and tested failure path (the source failure matrix in `02-quality-bar.md`, D56), with TEST MODE, the Health page, the stuck check and the daily job. Phase 4b follows: usage panel (A11), internal notifications (A24, to koyaops+ addresses only), the Viewed chip (A23), the duplicate warning (A18) and the price-consistency check.
+
 ### What gets built
 
 - **Retries:** retry paths and failed states for generation, PDF, email (A10), Retry buttons
@@ -259,7 +261,8 @@ Edge cases Tested in `10-edge-case-coverage.md`: **E3, E4, E8, E9, E10, E15, E17
 ### Done when
 
 - every row in `04-edge-cases.md` has been tried and the result recorded in `06-test-plan.md`
-- edge cases Tested in `10-edge-case-coverage.md`: **E11, E13, E28, E29, E34 (UI), E35, E36, E38, E39, E40, E41, E42, E44 (chip), E46** (E47 only if A26 is built)
+- edge cases Tested in `10-edge-case-coverage.md`: **E11, E13, E18, E20, E28, E29, E34 (UI), E35, E36, E38, E39, E40, E41, E42, E44 (chip), E46** (E47 only if A26 is built). E18 and E20 moved here from Phase 3 (31 Dec)
+- every row of the source failure matrix (`02-quality-bar.md`) forced live once with its TEST MODE switch, with the message, the state left and the Activity entry recorded
 
 &nbsp;
 

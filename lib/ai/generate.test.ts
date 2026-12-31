@@ -147,3 +147,52 @@ describe("estimateCost", () => {
     expect(estimateCost("claude-unknown", { input_tokens: 1_000_000, output_tokens: 0 })).toBe(4);
   });
 });
+
+describe("time budget and cut-off answers (Phase 4a, row 1)", () => {
+  it("does not repair an answer cut off by max_tokens: one call, a clear 'too long' failure", async () => {
+    const { client, params } = fakeClient([reply('{"sections": {"executive_summary": "cut', "max_tokens")]);
+    const r = await run(client);
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.errorCode).toBe("max_tokens");
+    expect(!r.ok && r.message).toMatch(/too long and was cut off/);
+    expect(params).toHaveLength(1);
+  });
+
+  it("skips the repair when under 60 seconds of the 240-second budget is left", async () => {
+    let t = 0;
+    const script = [reply("not json")];
+    const client: MessagesClient = {
+      messages: {
+        async create() {
+          t += 200_000; // the first answer took 200 s
+          return script.shift()!;
+        },
+      },
+    };
+    const r = await generateProposal({ client, model: "claude-sonnet-5-6", intake, supportingText: "", sleep: async () => {}, now: () => t });
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.errorCode).toBe("budget");
+    expect(script).toHaveLength(0);
+    expect(r.calls).toHaveLength(1);
+  });
+
+  it("stops retrying when the budget runs out, and still records the attempts made", async () => {
+    let t = 0;
+    let made = 0;
+    const client: MessagesClient = {
+      messages: {
+        async create() {
+          made += 1;
+          t += 118_000; // each try hangs for nearly two minutes, then fails with 503
+          throw apiError(503);
+        },
+      },
+    };
+    const r = await generateProposal({ client, model: "claude-sonnet-5-6", intake, supportingText: "", sleep: async () => {}, now: () => t });
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.errorCode).toBe("budget");
+    expect(made).toBe(2); // a third try would end after the 240 s budget, so it is not started
+    expect(r.calls).toHaveLength(1);
+    expect(r.calls[0]).toMatchObject({ status: "error", attempts: 2 });
+  });
+});
