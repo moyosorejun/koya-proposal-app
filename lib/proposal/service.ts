@@ -20,7 +20,7 @@ import { pdfFilename, renderProposalPdf } from "@/lib/pdf/proposal-pdf";
 import { contentFingerprint } from "./fingerprint";
 import { fillPlaceholders, formatCallDate, type NameFacts } from "./placeholders";
 import { commentHasSubstance } from "./comment-reasons";
-import { canApprove, canEdit, canGenerate, canRequestChanges, canSend, canSubmit, type Actor, type ProposalFacts } from "./rules";
+import { canApprove, changesUnanswered, canEdit, canGenerate, canRequestChanges, canSend, canSubmit, type Actor, type ProposalFacts } from "./rules";
 import { findNeedsInput, isSectionKey, SECTION_KEYS, sectionPosition, type SectionKey } from "./sections";
 
 export type Db = SupabaseClient;
@@ -381,7 +381,16 @@ export async function submitForApproval(db: Db, user: CurrentUser, proposalId: s
   if (!p) return { ok: false, message: "This proposal does not exist." };
   const sections = await loadSections(db, proposalId);
   const gaps = sections.flatMap((s) => findNeedsInput(s.content));
-  const refusal = canSubmit(actorOf(user), factsOf(p), gaps.length);
+  const { data: lastComment, error: commentError } = await db
+    .from("approval_comments")
+    .select("created_at")
+    .eq("proposal_id", proposalId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (commentError) throw new DbError(commentError.message, 500);
+  const unanswered = changesUnanswered(lastComment?.created_at, sections.map((s) => s.updated_at));
+  const refusal = canSubmit(actorOf(user), factsOf(p), gaps.length, unanswered);
   if (refusal) {
     await log.event({ type: "submit_refused", status: "info", message: refusal, detail: { gaps } });
     return log.result({ ok: false, message: refusal });

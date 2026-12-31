@@ -33,7 +33,65 @@ export function changedUnits(previous: string, current: string): Set<string> {
   return new Set(markdownUnits(current).filter((u) => !before.has(u)));
 }
 
-export type VersionRow = { section_id: string; version: number; created_at: string; content: string };
+/** A changed paragraph or list item, with which of its words are new. `words: null` = highlight all of it. */
+export type UnitChange = { text: string; words: boolean[] | null };
+
+const MAX_DIFF_WORDS = 600;
+export const wordsOf = (text: string) => text.split(/\s+/).filter(Boolean);
+
+/** Longest common subsequence of two word lists: for each word of `b`, whether it is kept from `a`. */
+function keptWords(a: string[], b: string[]): { kept: boolean[]; common: number } {
+  const n = a.length;
+  const m = b.length;
+  const table: Uint16Array[] = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      table[i][j] = a[i] === b[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
+    }
+  }
+  const kept = new Array<boolean>(m).fill(false);
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) {
+      kept[j] = true;
+      i++;
+      j++;
+    } else if (table[i + 1][j] >= table[i][j + 1]) i++;
+    else j++;
+  }
+  return { kept, common: table[0][0] };
+}
+
+/**
+ * Like changedUnits, but word by word: each changed paragraph is compared with the most similar
+ * paragraph of the earlier text, and only its new or reworded words are marked. A paragraph that is
+ * new, very different, or only had words removed is highlighted whole, so no change goes unseen.
+ */
+export function changedUnitDetails(previous: string, current: string): UnitChange[] {
+  const beforeUnits = markdownUnits(previous);
+  const before = new Set(beforeUnits);
+  const nowUnits = new Set(markdownUnits(current));
+  const candidates = beforeUnits.filter((u) => !nowUnits.has(u)).map((u) => wordsOf(u));
+  return [...nowUnits]
+    .filter((u) => !before.has(u))
+    .map((text) => {
+      const words = wordsOf(text);
+      if (words.length === 0 || words.length > MAX_DIFF_WORDS) return { text, words: null };
+      let best: { kept: boolean[]; score: number } | null = null;
+      for (const c of candidates) {
+        if (c.length === 0 || c.length > MAX_DIFF_WORDS) continue;
+        const { kept, common } = keptWords(c, words);
+        const score = common / Math.max(c.length, words.length);
+        if (!best || score > best.score) best = { kept, score };
+      }
+      if (!best || best.score < 0.5) return { text, words: null };
+      const added = best.kept.map((k) => !k);
+      return { text, words: added.some(Boolean) ? added : null };
+    });
+}
+
+export type VersionRow ={ section_id: string; version: number; created_at: string; content: string };
 
 export type SectionChange = { changed: boolean; previous: string | null };
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseMarkdown } from "@/lib/markdown";
 import { contentFingerprint } from "./fingerprint";
 import { fillPlaceholders, formatCallDate } from "./placeholders";
-import { canApprove, canEdit, canGenerate, canRequestChanges, canSend, canSubmit, type Actor } from "./rules";
+import { canApprove, canEdit, canGenerate, canRequestChanges, canSend, canSubmit, changesUnanswered, type Actor } from "./rules";
 import { DOCUMENT_LAYOUT, findNeedsInput, SECTION_KEYS } from "./sections";
 
 const sales: Actor = { id: "s1", role: "salesperson" };
@@ -115,5 +115,27 @@ describe("parseMarkdown", () => {
   it("never returns HTML: tags stay as plain text", () => {
     const blocks = parseMarkdown("<script>alert(1)</script>");
     expect(blocks).toEqual([{ type: "paragraph", inlines: [{ type: "text", text: "<script>alert(1)</script>" }] }]);
+  });
+});
+
+describe("resubmitting after changes were requested (31 Dec side-panel finding)", () => {
+  const comment = "2026-12-31T01:00:00.000+00:00";
+  it("is blocked until a section changed after the comment", () => {
+    expect(changesUnanswered(comment, ["2026-12-31T00:10:00+00:00", "2026-12-31T00:59:59+00:00"])).toBe(true);
+    expect(changesUnanswered(comment, ["2026-12-31T00:10:00+00:00", "2026-12-31T01:00:01+00:00"])).toBe(false);
+    expect(changesUnanswered(comment, [comment])).toBe(true);
+  });
+
+  it("does not block when nobody asked for changes, or the date is unreadable", () => {
+    expect(changesUnanswered(null, ["2026-12-31T00:10:00+00:00"])).toBe(false);
+    expect(changesUnanswered("not a date", ["2026-12-31T00:10:00+00:00"])).toBe(false);
+  });
+
+  it("gives the salesperson the reason, after gaps", () => {
+    const sales: Actor = { id: "s1", role: "salesperson" };
+    const facts = { status: "in_review" as const, createdBy: "s1" };
+    expect(canSubmit(sales, facts, 0, true)).toBe("Edit the proposal to answer the approver's comment, then resubmit.");
+    expect(canSubmit(sales, facts, 1, true)).toMatch(/Fill 1 gap/);
+    expect(canSubmit(sales, facts, 0, false)).toBeNull();
   });
 });

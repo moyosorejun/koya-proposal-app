@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PROPOSAL_STATUSES } from "@/lib/status";
-import { changedUnits, changesSince, markdownUnits, milestones, nextStepNote, roleVerb, showChangesSince } from "./editor-view";
+import { changedUnitDetails, changedUnits, changesSince, markdownUnits, milestones, nextStepNote, roleVerb, showChangesSince } from "./editor-view";
 
 describe("changedUnits (what to highlight after a change request)", () => {
   const before = "Our fee is **18%** of base salary.\n\n- Week 1: kick-off\n- Week 2: sourcing\n\nAll fees exclude VAT.";
@@ -129,5 +129,28 @@ describe("milestones", () => {
     const m = milestones({ ...base, status: "generating", firstGeneratedAt: null, lastSubmittedAt: null, approvedAt: null, sentAt: null });
     expect(m[1]).toEqual({ label: "Drafted by Claude", state: "now", at: null });
     expect(m.slice(2).every((x) => x.at === null)).toBe(true);
+  });
+});
+
+describe("changedUnitDetails (word-level highlight, 31 Dec side-panel finding)", () => {
+  it("marks only the words added to a reworded line", () => {
+    const [u] = changedUnitDetails("Our fee is 15% of base salary.", "Our fee is 15% of base salary, excluding VAT.");
+    expect(u.text).toBe("Our fee is 15% of base salary, excluding VAT.");
+    const marked = u.text.split(" ").filter((_, i) => u.words?.[i]);
+    expect(marked).toEqual(["salary,", "excluding", "VAT."]);
+  });
+
+  it("highlights a new paragraph, or one that only lost words, in full", () => {
+    expect(changedUnitDetails("First.", "First.\n\nA whole new paragraph here.")).toEqual([{ text: "A whole new paragraph here.", words: null }]);
+    expect(changedUnitDetails("Fee is 15% of salary today", "Fee is 15% of salary")[0].words).toBeNull();
+  });
+
+  it("does not pair a line with an unrelated old line", () => {
+    const [u] = changedUnitDetails("Kick-off in January.", "Our fee excludes VAT.");
+    expect(u.words).toBeNull();
+  });
+
+  it("returns nothing when the text is unchanged", () => {
+    expect(changedUnitDetails("Same.\n\n- a\n- b", "Same.\n\n- a\n- b")).toEqual([]);
   });
 });

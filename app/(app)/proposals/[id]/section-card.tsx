@@ -7,6 +7,7 @@ import { Chip } from "@/components/ui/chip";
 import { Field } from "@/components/ui/field";
 import { PencilIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
+import type { UnitChange } from "@/lib/proposal/editor-view";
 import { editSectionAction } from "../actions";
 import { idle, useActionToast } from "./use-action-toast";
 
@@ -25,7 +26,7 @@ export type SectionView = {
   /** Changed since the approver's last comment (only while that comment is the open question). */
   changed: boolean;
   /** The paragraphs and list items that changed, to highlight. */
-  changedUnits: string[];
+  changedUnits: UnitChange[];
 };
 
 const SOURCE_LABEL: Record<string, string> = { ai_generate: "Claude", ai_regenerate: "Claude", human_edit: "Edited", restore: "Restored" };
@@ -51,7 +52,7 @@ export function SectionCard({
   const formRef = useRef<HTMLFormElement>(null);
   const headingId = `section-${section.key}`;
   const dirty = editing && draft !== section.content;
-  const changed = useMemo(() => new Set(section.changedUnits), [section.changedUnits]);
+  const changed = useMemo(() => new Map(section.changedUnits.map((u) => [u.text, u.words])), [section.changedUnits]);
 
   // Unsaved text is never lost silently: closing the tab while editing asks first.
   useEffect(() => {

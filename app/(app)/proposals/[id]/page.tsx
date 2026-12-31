@@ -17,9 +17,9 @@ import { cn } from "@/lib/cn";
 import { clientEmailSubject } from "@/lib/email/client-email";
 import { pdfFilename } from "@/lib/pdf/proposal-pdf";
 import { relativeTime, ROLE_WORD } from "@/lib/proposal/dashboard";
-import { changedUnits, changesSince, milestones, nextStepNote, roleVerb, showChangesSince } from "@/lib/proposal/editor-view";
+import { changedUnitDetails, changesSince, milestones, nextStepNote, roleVerb, showChangesSince } from "@/lib/proposal/editor-view";
 import { formatCallDate } from "@/lib/proposal/placeholders";
-import { canApprove, canEdit, canGenerate, canRequestChanges, canSend, canSubmit } from "@/lib/proposal/rules";
+import { canApprove, changesUnanswered, canEdit, canGenerate, canRequestChanges, canSend, canSubmit } from "@/lib/proposal/rules";
 import { DOCUMENT_LAYOUT, findNeedsInput, SECTION_KEYS, SECTION_LABELS, type SectionKey } from "@/lib/proposal/sections";
 import { isProposalStatus, type ProposalStatus } from "@/lib/status";
 import { createClient } from "@/lib/supabase/server";
@@ -109,7 +109,7 @@ async function Editor({ params }: { params: Params }) {
   const status: ProposalStatus = p.status;
 
   const [sectionsRes, eventsRes, commentsRes, deliveriesRes, profilesRes, genRes] = await Promise.all([
-    db.from("proposal_sections").select("id, key, content, current_version, position").eq("proposal_id", id).order("position"),
+    db.from("proposal_sections").select("id, key, content, current_version, position, updated_at").eq("proposal_id", id).order("position"),
     db.from("proposal_events").select("id, type, status, message, created_at, actor_id").eq("proposal_id", id).order("created_at", { ascending: false }).limit(80),
     db.from("approval_comments").select("id, body, created_at, author_id").eq("proposal_id", id).order("created_at", { ascending: false }),
     db.from("deliveries").select("status, created_at").eq("proposal_id", id).order("created_at", { ascending: false }).limit(1),
@@ -177,7 +177,7 @@ async function Editor({ params }: { params: Params }) {
         source: latestSource.get(s.id) ?? null,
         gapCount,
         changed: change.changed,
-        changedUnits: change.changed ? [...changedUnits(change.previous ?? "", s.content)] : [],
+        changedUnits: change.changed ? changedUnitDetails(change.previous ?? "", s.content) : [],
       });
       if (grouped && i === 0) contents.push({ key: `group-${block.number}`, label: block.title, number: block.number, sub: false, mark: null });
       contents.push({
@@ -204,7 +204,7 @@ async function Editor({ params }: { params: Params }) {
 
   const reasons = {
     generate: canGenerate(actor, facts),
-    submit: canSubmit(actor, facts, totalGaps),
+    submit: canSubmit(actor, facts, totalGaps, changesRequested && changesUnanswered(lastComment?.created_at, sections.map((s) => String(s.updated_at)))),
     approve: canApprove(actor, facts),
     requestChanges: canRequestChanges(actor, facts),
     send: canSend(actor, facts),

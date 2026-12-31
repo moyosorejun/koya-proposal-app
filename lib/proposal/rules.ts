@@ -28,14 +28,27 @@ export function canEdit(a: Actor, p: ProposalFacts): Verdict {
   return null;
 }
 
-export function canSubmit(a: Actor, p: ProposalFacts, needsInputCount: number): Verdict {
+export function canSubmit(a: Actor, p: ProposalFacts, needsInputCount: number, unansweredChanges = false): Verdict {
   if (!isOwner(a, p)) return "Only the salesperson who owns this proposal can submit it.";
   if (p.status === "pending_approval") return "Already waiting for an approver.";
   if (p.status !== "in_review") return "Only a proposal in review can be submitted.";
   if (needsInputCount > 0) {
     return `Fill ${needsInputCount} ${needsInputCount === 1 ? "gap" : "gaps"} marked [Needs input] first.`;
   }
+  if (unansweredChanges) return "Edit the proposal to answer the approver's comment, then resubmit.";
   return null;
+}
+
+/**
+ * True when an approver asked for changes and no section has changed since. Comments are only
+ * written by "Request changes", so the latest comment being newer than every section edit means
+ * resubmitting now would send back the very text that was rejected.
+ */
+export function changesUnanswered(lastCommentAt: string | null | undefined, sectionUpdatedAt: string[]): boolean {
+  if (!lastCommentAt) return false;
+  const comment = Date.parse(lastCommentAt);
+  if (Number.isNaN(comment)) return false;
+  return sectionUpdatedAt.every((t) => !(Date.parse(t) > comment));
 }
 
 export function canApprove(a: Actor, p: ProposalFacts): Verdict {
