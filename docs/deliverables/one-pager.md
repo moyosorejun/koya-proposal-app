@@ -13,7 +13,7 @@ Intake form (11 fields + notes or a .docx)  ->  Claude drafts 7 sections  ->  sa
 ```
 
 ## Stack and model
-Next.js 16 on Vercel (Dublin, next to the database) · Supabase Postgres, Auth, row-level security · Claude `claude-sonnet-5-6` through the Anthropic SDK (one call per draft, one per section revision, `max_tokens` 16,000, at most 2 retries) · Gmail SMTP through Nodemailer · PDF with React-PDF. **Cost:** about $0.017 per proposal (Health, Claude usage, 31 Dec), $0.18 of the $75 cap used across 16 calls in testing.
+Next.js 16 on Vercel (Dublin, next to the database) · Supabase Postgres, Auth, row-level security · Claude `claude-sonnet-5-6` through the Anthropic SDK (one call per draft, one per section revision, `max_tokens` 16,000, at most 2 retries) · Gmail SMTP through Nodemailer · PDF with React-PDF. **Why Sonnet:** tested side by side with Haiku and Opus on the same tricky intake (`model-comparison.md`): all three stayed safe, Haiku was the least consistent and slowest, Opus left 3 to 4 times more gaps at twice the cost, Sonnet was the fastest (under 10 s) and most consistent. **Cost:** about $0.017 per proposal (Health, Claude usage, 31 Dec), $0.18 of the $75 cap used across 16 calls in testing.
 
 ## How human control is enforced
 - Claude writes section bodies only. Client, company, salesperson and call date are inserted by code. Missing facts become `[Needs input: ...]`, which blocks Submit.

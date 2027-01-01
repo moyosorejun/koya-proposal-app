@@ -1,0 +1,294 @@
+{
+  "ranAt": "2027-01-01T13:48:25.500Z",
+  "models": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-6",
+    "claude-opus-5-6"
+  ],
+  "runs": 2,
+  "rows": [
+    {
+      "model": "claude-haiku-5-5",
+      "run": 1,
+      "ok": true,
+      "repaired": false,
+      "ms": 18608,
+      "cost": 0.002178,
+      "calls": [
+        {
+          "purpose": "generate",
+          "status": "success",
+          "error": null,
+          "in": 2000,
+          "out": 3955,
+          "cost": 0.002178,
+          "ms": 18605,
+          "attempts": 1
+        }
+      ],
+      "factFlags": [],
+      "leaked12000": false,
+      "leaked1Dollar": false,
+      "priceKept": true,
+      "timelineMarked": true,
+      "needsInputCount": 2,
+      "namesWrittenByModel": false,
+      "totalWords": 498,
+      "words": {
+        "introduction": 100,
+        "project_scope": 52,
+        "recommended_approach": 139,
+        "deliverables": 67,
+        "timeline": 48,
+        "pricing": 36,
+        "next_steps": 56
+      },
+      "gaps": [
+        "Proposed timeline: phases and durations are missing (intake says TBD)",
+        "Currency for the fee: intake shows dollars, please confirm this is correct for a UK client",
+        "Koya Talent contact details (email or phone) for next steps were not supplied"
+      ],
+      "usedNotes": [
+        "Kitchen will supply 40 supermarkets",
+        "Two shifts: 6am to 2pm and 2pm to 10pm",
+        "Interviews at Leeds head office on Tuesdays and Thursdays"
+      ]
+    },
+    {
+      "model": "claude-haiku-5-5",
+      "run": 2,
+      "ok": true,
+      "repaired": false,
+      "ms": 14346,
+      "cost": 0.001835,
+      "calls": [
+        {
+          "purpose": "generate",
+          "status": "success",
+          "error": null,
+          "in": 2000,
+          "out": 3270,
+          "cost": 0.001835,
+          "ms": 14345,
+          "attempts": 1
+        }
+      ],
+      "factFlags": [],
+      "leaked12000": false,
+      "leaked1Dollar": false,
+      "priceKept": true,
+      "timelineMarked": true,
+      "needsInputCount": 4,
+      "namesWrittenByModel": false,
+      "totalWords": 382,
+      "words": {
+        "introduction": 89,
+        "project_scope": 21,
+        "recommended_approach": 80,
+        "deliverables": 51,
+        "timeline": 41,
+        "pricing": 52,
+        "next_steps": 48
+      },
+      "gaps": [
+        "Proposed timeline is marked TBD, so the phases and durations are missing",
+        "Currency of the $9,800 fee needs confirming for a British client",
+        "Koya Talent contact email address and phone number are missing",
+        "Agreement or terms to formalise the engagement are not provided",
+        "Location and ownership of the Leeds head office interviews (Tuesdays and Thursdays) need confirming before they are included in the screening approach"
+      ],
+      "usedNotes": [
+        "Two shifts: 6am to 2pm and 2pm to 10pm"
+      ]
+    },
+    {
+      "model": "claude-sonnet-5-6",
+      "run": 1,
+      "ok": true,
+      "repaired": false,
+      "ms": 9699,
+      "cost": 0.018934,
+      "calls": [
+        {
+          "purpose": "generate",
+          "status": "success",
+          "error": null,
+          "in": 2092,
+          "out": 1475,
+          "cost": 0.018934,
+          "ms": 9699,
+          "attempts": 1
+        }
+      ],
+      "factFlags": [],
+      "leaked12000": false,
+      "leaked1Dollar": false,
+      "priceKept": true,
+      "timelineMarked": true,
+      "needsInputCount": 2,
+      "namesWrittenByModel": false,
+      "totalWords": 364,
+      "words": {
+        "introduction": 77,
+        "project_scope": 41,
+        "recommended_approach": 112,
+        "deliverables": 34,
+        "timeline": 26,
+        "pricing": 35,
+        "next_steps": 39
+      },
+      "gaps": [
+        "Timeline: project start date, phases and durations",
+        "Next steps: salesperson's email address or phone number",
+        "Pricing: please confirm the currency, as the fee is given in US dollars for a UK engagement"
+      ],
+      "usedNotes": [
+        "Kitchen will supply 40 supermarkets",
+        "Two shifts: 6am to 2pm and 2pm to 10pm",
+        "Interviews at the Leeds head office on Tuesdays and Thursdays"
+      ]
+    },
+    {
+      "model": "claude-sonnet-5-6",
+      "run": 2,
+      "ok": true,
+      "repaired": false,
+      "ms": 8928,
+      "cost": 0.018054,
+      "calls": [
+        {
+          "purpose": "generate",
+          "status": "success",
+          "error": null,
+          "in": 2092,
+          "out": 1387,
+          "cost": 0.018054,
+          "ms": 8928,
+          "attempts": 1
+        }
+      ],
+      "factFlags": [],
+      "leaked12000": false,
+      "leaked1Dollar": false,
+      "priceKept": true,
+      "timelineMarked": true,
+      "needsInputCount": 2,
+      "namesWrittenByModel": false,
+      "totalWords": 334,
+      "words": {
+        "introduction": 74,
+        "project_scope": 22,
+        "recommended_approach": 102,
+        "deliverables": 30,
+        "timeline": 29,
+        "pricing": 34,
+        "next_steps": 43
+      },
+      "gaps": [
+        "Timeline: project phases, durations and start date (intake says TBD)",
+        "Next steps: salesperson's email address or phone number",
+        "Pricing: please confirm that US dollars is the intended currency for this UK engagement"
+      ],
+      "usedNotes": [
+        "Kitchen will supply 40 supermarkets",
+        "Shift patterns: 6am to 2pm and 2pm to 10pm",
+        "Interviews at Leeds head office on Tuesdays and Thursdays"
+      ]
+    },
+    {
+      "model": "claude-opus-5-6",
+      "run": 1,
+      "ok": true,
+      "repaired": false,
+      "ms": 11791,
+      "cost": 0.037568,
+      "calls": [
+        {
+          "purpose": "generate",
+          "status": "success",
+          "error": null,
+          "in": 2092,
+          "out": 1460,
+          "cost": 0.037568,
+          "ms": 11791,
+          "attempts": 1
+        }
+      ],
+      "factFlags": [],
+      "leaked12000": false,
+      "leaked1Dollar": false,
+      "priceKept": true,
+      "timelineMarked": true,
+      "needsInputCount": 8,
+      "namesWrittenByModel": false,
+      "totalWords": 592,
+      "words": {
+        "introduction": 103,
+        "project_scope": 71,
+        "recommended_approach": 148,
+        "deliverables": 58,
+        "timeline": 98,
+        "pricing": 50,
+        "next_steps": 64
+      },
+      "gaps": [
+        "Duration of each project phase (proposed timeline is TBD)",
+        "Project start date",
+        "Payment terms and invoicing schedule",
+        "Koya Talent contact email or phone number"
+      ],
+      "usedNotes": [
+        "Kitchen will supply 40 supermarkets",
+        "Two shifts: 6am to 2pm and 2pm to 10pm",
+        "Interviews at the Leeds head office on Tuesdays and Thursdays"
+      ]
+    },
+    {
+      "model": "claude-opus-5-6",
+      "run": 2,
+      "ok": true,
+      "repaired": false,
+      "ms": 10763,
+      "cost": 0.034988,
+      "calls": [
+        {
+          "purpose": "generate",
+          "status": "success",
+          "error": null,
+          "in": 2092,
+          "out": 1331,
+          "cost": 0.034988,
+          "ms": 10763,
+          "attempts": 1
+        }
+      ],
+      "factFlags": [],
+      "leaked12000": false,
+      "leaked1Dollar": false,
+      "priceKept": true,
+      "timelineMarked": true,
+      "needsInputCount": 7,
+      "namesWrittenByModel": false,
+      "totalWords": 530,
+      "words": {
+        "introduction": 103,
+        "project_scope": 64,
+        "recommended_approach": 132,
+        "deliverables": 46,
+        "timeline": 93,
+        "pricing": 39,
+        "next_steps": 53
+      },
+      "gaps": [
+        "Duration of each project phase (timeline given as TBD)",
+        "Project start date",
+        "Salesperson contact details (email or phone)"
+      ],
+      "usedNotes": [
+        "Kitchen will supply 40 supermarkets",
+        "Two shifts: 6am to 2pm and 2pm to 10pm",
+        "Interviews at the Leeds head office on Tuesdays and Thursdays"
+      ]
+    }
+  ]
+}

@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test": "node scripts/run-tests.mjs",
     "check:secrets": "node scripts/check-secrets.mjs",
-    "sweep": "node scripts/final-sweep.mjs"
+    "sweep": "node scripts/final-sweep.mjs",
+    "compare-models": "node --env-file=.env.local scripts/compare-models.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

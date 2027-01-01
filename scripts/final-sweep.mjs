@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const FILES = ["docs/06-test-plan.md", ...readdirSync("docs/deliverables").map((f) => join("docs/deliverables", f))];
+const FILES = ["docs/06-test-plan.md", ...readdirSync("docs/deliverables").filter((f) => f.endsWith(".md")).map((f) => join("docs/deliverables", f))];
 const PATTERNS = [
   [/<Mo fills[^>]*>/g, "Mo fills this in"],
   [/<add link[^>]*>/g, "a link to add"],
@@ -16,7 +16,7 @@ const PATTERNS = [
 
 let left = 0;
 for (const file of FILES) {
-  if (file.endsWith("final-test-run.md")) continue; // a prompt, not a deliverable
+  if (file.endsWith("final-test-run.md") || file.endsWith("edge-case-run.md")) continue; // prompts, not deliverables
   const lines = readFileSync(file, "utf8").split(/\r?\n/);
   lines.forEach((line, i) => {
     for (const [re, what] of PATTERNS) {
