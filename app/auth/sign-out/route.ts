@@ -8,7 +8,7 @@ import { sameOrigin } from "@/lib/same-origin";
 import { createClient } from "@/lib/supabase/server";
 
 export async function POST(request: NextRequest) {
-  const login = new URL("/login", request.url);
+  const login = new URL("/login?signed_out=1", request.url);
   if (!sameOrigin(request)) return new NextResponse("Sign out must come from this site.", { status: 403 });
   // Signing out must still work if the profile cannot be read, so a failed lookup is ignored.
   const state = await getAuthState().catch(() => null);

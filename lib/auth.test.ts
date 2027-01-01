@@ -97,10 +97,10 @@ describe("page guards", () => {
     await expect(requireUser()).rejects.toThrow("REDIRECT /no-access?reason=setup");
   });
 
-  it("keep non-admins out of admin pages", async () => {
+  it("keep non-admins out of admin pages (sent to their own home)", async () => {
     fake.claims = { sub: "u1" };
     fake.profile = salesperson;
-    await expect(requireAdmin()).rejects.toThrow("REDIRECT /no-access");
+    await expect(requireAdmin()).rejects.toThrow("REDIRECT /proposals");
   });
 });
 

@@ -110,7 +110,8 @@ export async function requireTeamMember(): Promise<CurrentUser> {
 /** For pages: admin only (health page, TEST MODE). */
 export async function requireAdmin(): Promise<CurrentUser> {
   const user = await requireUser();
-  if (!user.isAdmin) redirect("/no-access");
+  // Someone without admin rights (for example after Back from another account) goes to their own home, not an error page.
+  if (!user.isAdmin) redirect("/proposals");
   return user;
 }
 

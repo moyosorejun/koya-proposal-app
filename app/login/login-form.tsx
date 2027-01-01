@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,18 @@ const initialState: SignInState = { error: null, email: "" };
 
 export function LoginForm() {
   const params = useSearchParams();
+  const signedOut = params.get("signed_out") === "1";
+
+  // After signing out, Back stops here (Mo, 1 Jan): the pages of the account that just signed out are
+  // behind this point in the browser history, and a website cannot delete history, so pressing Back on
+  // this page keeps you on it instead of stepping back into them.
+  useEffect(() => {
+    if (!signedOut) return;
+    window.history.pushState({ koyaSignedOut: true }, "", window.location.href);
+    const stay = () => window.history.pushState({ koyaSignedOut: true }, "", window.location.href);
+    window.addEventListener("popstate", stay);
+    return () => window.removeEventListener("popstate", stay);
+  }, [signedOut]);
   const next = params.get("next") ?? "";
   // The proxy or a page sends people here when the sign-in service did not answer (Phase 4a).
   const authDown = params.get("reason") === "auth_unavailable";
@@ -20,6 +32,12 @@ export function LoginForm() {
   return (
     <form action={formAction} className="flex flex-col gap-5" noValidate>
       <input type="hidden" name="next" value={next} />
+
+      {signedOut && !state.error && (
+        <Alert tone="success" title="You have signed out">
+          Your session has ended. Sign in again to continue.
+        </Alert>
+      )}
 
       <Field
         label="Email"
