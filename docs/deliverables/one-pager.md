@@ -29,4 +29,4 @@ Every outside dependency has a designed and tested failure path: Claude, databas
 529 automated tests (service rules, fact check, failure paths, conflicts, notifications, usage). All 7 PRD tests and 24 edge cases run on the live site with screenshots (https://drive.google.com/drive/folders/13WAwkAJOor5BUCIBap3I2QBRys8QNtH2?usp=sharing). Bugs found by testing, and their fixes, are in the fix log.
 
 ## What I would do next
-Real e-signature and "Accept proposal" for the client; a library of past proposals to draft from; per-team cost limits; Slack notifications; a background job queue instead of in-request work for long steps.
+Let the client choose or request their salesperson; live transcription of call audio (today a transcript file from Zoom, Teams or Meet can be uploaded); enforce "an admin cannot read proposals" in the database read rules as well as in the pages; a live "someone is editing this section" notice; real e-signature and "Accept proposal" for the client; a library of past proposals to draft from; per-team cost limits; Slack notifications; a background job queue instead of in-request work for long steps.
