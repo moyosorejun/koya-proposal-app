@@ -2,6 +2,7 @@ import Link from "next/link";
 import { cache, Suspense } from "react";
 import { MobileMenu } from "@/components/shell/mobile-menu";
 import { navItemsFor } from "@/components/shell/nav-items";
+import { HistoryGuard } from "@/components/shell/history-guard";
 import { TimeZoneSync } from "@/components/shell/time-zone-sync";
 import { NavLinks, NavLinksStatic } from "@/components/shell/nav-links";
 import { ButtonLink } from "@/components/ui/button";
@@ -23,6 +24,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <ToastProvider>
       <TimeZoneSync />
+      <HistoryGuard />
       {/* Applies a collapsed sidebar before the first paint (no jump). */}
       <script dangerouslySetInnerHTML={{ __html: SIDEBAR_INIT_SCRIPT }} />
       <div className="grid min-h-full flex-1 md:grid-cols-[var(--nav-w)_minmax(0,1fr)] md:transition-[grid-template-columns] md:duration-200">

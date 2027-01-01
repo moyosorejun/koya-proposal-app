@@ -17,8 +17,12 @@ export async function POST(request: NextRequest) {
   }
   const supabase = await createClient();
   await supabase.auth.signOut({ scope: "local" });
-  // 303 turns the POST into a GET of the login page.
-  return NextResponse.redirect(login, 303);
+  // 303 turns the POST into a GET of the login page. Clear-Site-Data asks the browser to drop its
+  // saved copies of this site's pages, so Back cannot show the signed-out account's screens (Mo, 1 Jan).
+  const res = NextResponse.redirect(login, 303);
+  res.headers.set("Clear-Site-Data", '"cache"');
+  res.headers.set("Cache-Control", "no-store");
+  return res;
 }
 
 /** Opening the URL directly does nothing harmful: it just goes home. */
