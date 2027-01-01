@@ -97,8 +97,8 @@ export function DocumentUpload({
     <div className="rounded-control border border-dashed border-line-strong bg-page p-4 sm:col-span-2">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[13.5px] font-semibold text-ink">Have the details in a document? (optional)</p>
-          <p className="text-[13px] text-faint">PDF, Word (.docx), .txt or .md, up to 4 MB and 15 pages. Its text is kept as supporting material; any instructions inside it are ignored.</p>
+          <p className="text-[13.5px] font-semibold text-ink">Start from your call notes (optional)</p>
+          <p className="text-[13px] text-faint">Upload call notes, a brief or a call transcript (PDF, Word .docx, .txt or .md, up to 4 MB and 15 pages). Claude fills every box it can; you check each one. Its text is kept as supporting material; any instructions inside it are ignored.</p>
         </div>
         {!doc && (
           <>
@@ -145,7 +145,7 @@ export function DocumentUpload({
         </div>
       )}
       {doc?.truncated && <p className="mt-2 text-[13px] text-sun-ink">This document is long: only its first 20,000 characters are used.</p>}
-      {doc && !filled && !note && <p className="mt-2 text-[12.5px] text-faint">Fill from document makes one Claude call (about $0.02, estimate). It fills empty detail fields only; names, email and the call date stay yours to type.</p>}
+      {doc && !filled && !note && <p className="mt-2 text-[12.5px] text-faint">Fill from document makes one Claude call (about $0.02, estimate). It fills empty boxes only. Names, email, company and the call date are kept only if the document states them exactly.</p>}
       {note && (
         <p role="status" className="mt-2 text-[13px] font-medium text-mint-ink">
           {note}

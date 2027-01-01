@@ -16,8 +16,8 @@ import { generateProposal, type CallRecord, type MessagesClient } from "@/lib/ai
 import { readGeneration, type GenerationOutput } from "@/lib/ai/schema";
 import { REVISE_MAX_INSTRUCTION } from "@/lib/ai/prompt";
 import { reviseSection } from "@/lib/ai/revise";
-import { cleanFill, fillFromDocument, type FillField } from "@/lib/ai/fill";
-import { LIMITS, type Intake } from "@/lib/intake";
+import { cleanFill, FILL_FIELDS, fillFromDocument, type FillField } from "@/lib/ai/fill";
+import { FIELD_LABELS, LIMITS, type Intake } from "@/lib/intake";
 import { isProposalStatus, type ProposalStatus } from "@/lib/status";
 import { clientEmailHtml, clientEmailSubject, clientEmailText } from "@/lib/email/client-email";
 import { mailSettings, sendMail, type MailResult } from "@/lib/email/send";
@@ -429,17 +429,18 @@ export async function fillIntakeFromDocument(
     await log.event({ type: "fill_failed", status: "error", message: `Fill from ${filename} failed: ${result.message}`, detail: { code: result.errorCode, cost_usd: spend, sha256: hash } });
     return log.result({ ok: false, message: `${result.message}` });
   }
-  const fields = cleanFill(result.output.fields);
+  const { fields, dropped } = cleanFill(result.output.fields, text, new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" }));
   const names = Object.keys(fields);
+  const droppedNote = dropped.length ? ` Not filled, because the document does not state them exactly: ${dropped.map((f) => FIELD_LABELS[f].toLowerCase()).join(", ")}. Type those by hand.` : "";
   await log.event({
     type: "document_filled",
     status: "success",
-    message: `${user.fullName} filled ${names.length} of 6 fields from ${filename}. Estimated cost $${spend.toFixed(4)}.`,
-    detail: { sha256: hash, filename, fields: names, cost_usd: spend, model: ai.model },
+    message: `${user.fullName} filled ${names.length} of ${FILL_FIELDS.length} fields from ${filename}${dropped.length ? ` (${dropped.length} dropped: not in the document)` : ""}. Estimated cost $${spend.toFixed(4)}.`,
+    detail: { sha256: hash, filename, fields: names, dropped, cost_usd: spend, model: ai.model },
   });
   return log.result({
     ok: true,
-    message: names.length ? `Filled ${names.length} of 6 fields from ${filename}. Check each one before you generate.` : `${filename} did not contain the project details. Type them by hand.`,
+    message: names.length ? `Filled ${names.length} of ${FILL_FIELDS.length} fields from ${filename}. Check each one before you generate.${droppedNote}` : `${filename} did not contain the proposal details. Type them by hand.`,
     data: { fields },
   });
 }
