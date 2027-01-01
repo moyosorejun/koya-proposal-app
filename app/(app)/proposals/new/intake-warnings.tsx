@@ -3,15 +3,11 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
-import { priceMismatch } from "@/lib/proposal/intake-checks";
+import { priceMismatch, startedWhen } from "@/lib/proposal/intake-checks";
 import { checkDuplicateAction } from "../actions";
 
 type Match = { id: string; company: string; owner: string; createdAt: string; status: string };
 
-const ago = (iso: string) => {
-  const days = Math.floor((Date.now() - Date.parse(iso)) / 86_400_000);
-  return days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
-};
 
 /**
  * Two warnings on the last step, before Generate. Neither blocks: they ask the salesperson to look.
@@ -56,7 +52,7 @@ export function IntakeWarnings({ active, company, email, pricing, notes }: { act
                 <Link href={`/proposals/${d.id}`} target="_blank" className="font-semibold underline underline-offset-2">
                   {d.company}
                 </Link>{" "}
-                by {d.owner || "a colleague"}, started {ago(d.createdAt)}.
+                by {d.owner || "a colleague"}, started {startedWhen(d.createdAt)}.
               </li>
             ))}
           </ul>

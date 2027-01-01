@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findDuplicates, priceMismatch } from "./intake-checks";
+import { findDuplicates, priceMismatch, startedWhen } from "./intake-checks";
 
 const NOW = new Date("2027-01-01T12:00:00Z");
 const row = (over: Partial<{ id: string; company_name: string; client_email: string; status: string; created_at: string }>) => ({
@@ -43,5 +43,17 @@ describe("price consistency check", () => {
   });
   it("lists each differing price once", () => {
     expect(priceMismatch("£5,000", "£7,500 or £7,500, maybe £8k")?.notes).toEqual(["£7,500", "£8k"]);
+  });
+});
+
+describe("when a duplicate was started", () => {
+  const now = new Date(2027, 0, 1, 14, 36); // 1 Jan, 14:36 on this clock
+  it("counts calendar days, not 24-hour blocks", () => {
+    expect(startedWhen(new Date(2026, 11, 31, 22, 0).toISOString(), now)).toBe("yesterday");
+    expect(startedWhen(new Date(2027, 0, 1, 0, 5).toISOString(), now)).toBe("today");
+    expect(startedWhen(new Date(2026, 11, 29, 23, 59).toISOString(), now)).toBe("3 days ago");
+  });
+  it("never breaks on a bad date", () => {
+    expect(startedWhen("not a date", now)).toBe("recently");
   });
 });

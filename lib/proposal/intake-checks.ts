@@ -40,3 +40,16 @@ export function priceMismatch(pricingField: string, supportingText: string): { n
   if (notes.length === 0) return null;
   return { notes: notes.map((f) => f.raw).slice(0, 5), field: field.map((f) => f.raw).slice(0, 5) };
 }
+
+/**
+ * When an open proposal was started, in calendar days on this device's clock: "today", "yesterday" or
+ * "3 days ago". Counting whole 24-hour blocks called a proposal made at 22:00 yesterday "today" the
+ * next afternoon (edge-case run, 1 Jan).
+ */
+export function startedWhen(iso: string, now: Date = new Date()): string {
+  const then = new Date(iso);
+  if (Number.isNaN(then.getTime())) return "recently";
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const days = Math.round((day(now) - day(then)) / 86_400_000);
+  return days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
+}
