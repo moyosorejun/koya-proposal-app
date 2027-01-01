@@ -1,6 +1,6 @@
 // D27: a nav link appears only once its page exists (08: no dead buttons).
 // Each later phase switches its link on here.
-export type NavIcon = "proposals" | "approvals" | "terms" | "health" | "people";
+export type NavIcon = "proposals" | "approvals" | "terms" | "health" | "people" | "overview";
 export type NavItem = {
   href: string;
   label: string;
@@ -11,17 +11,19 @@ export type NavItem = {
   group?: "main" | "workspace";
 };
 
-const NAV: Array<NavItem & { ready: boolean; adminOnly?: boolean }> = [
-  { href: "/proposals", label: "Proposals", icon: "proposals", ready: true, group: "main" },
+const NAV: Array<NavItem & { ready: boolean; adminOnly?: boolean; teamOnly?: boolean }> = [
+  // D62: an admin runs the site, not the deals, so the proposal links are for salespeople and approvers only.
+  { href: "/admin", label: "Overview", icon: "overview", ready: true, adminOnly: true, group: "main" },
+  { href: "/proposals", label: "Proposals", icon: "proposals", ready: true, teamOnly: true, group: "main" },
   // Approvals is the dashboard filtered to "Awaiting approval": a real link, not a second page to maintain.
-  { href: "/proposals?tab=awaiting", label: "Approvals", icon: "approvals", ready: true, group: "main" },
+  { href: "/proposals?tab=awaiting", label: "Approvals", icon: "approvals", ready: true, teamOnly: true, group: "main" },
   { href: "/terms", label: "Standard terms", icon: "terms", ready: true, group: "workspace" }, // Phase 3 (D42): everyone reads, admins edit
   { href: "/admin/people", label: "People", icon: "people", ready: true, adminOnly: true, group: "workspace" }, // D62: admin adds people and sets roles
   { href: "/admin/health", label: "Health", icon: "health", ready: true, adminOnly: true, group: "workspace" }, // Phase 4a
 ];
 
-export function navItemsFor(user: { isAdmin: boolean } | null, counts: { approvals?: number } = {}): NavItem[] {
-  return NAV.filter((item) => item.ready && (!item.adminOnly || user?.isAdmin)).map(({ href, label, icon, group }) => ({
+export function navItemsFor(user: { isAdmin: boolean; role?: string } | null, counts: { approvals?: number } = {}): NavItem[] {
+  return NAV.filter((item) => item.ready && (!item.adminOnly || user?.isAdmin) && (!item.teamOnly || user?.role !== "admin")).map(({ href, label, icon, group }) => ({
     href,
     label,
     icon,

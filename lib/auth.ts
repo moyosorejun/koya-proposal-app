@@ -100,6 +100,13 @@ export async function requireRole(...roles: Role[]): Promise<CurrentUser> {
   return user;
 }
 
+/** For proposal pages: salespeople and approvers. An admin runs the site, not the deals (D62), so they go to the Overview. */
+export async function requireTeamMember(): Promise<CurrentUser> {
+  const user = await requireUser();
+  if (user.role === "admin") redirect("/admin");
+  return user;
+}
+
 /** For pages: admin only (health page, TEST MODE). */
 export async function requireAdmin(): Promise<CurrentUser> {
   const user = await requireUser();

@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Chip } from "@/components/ui/chip";
 import { usd } from "@/lib/usage";
 import { StatusChip } from "@/components/ui/status-chip";
-import { requireUser } from "@/lib/auth";
+import { requireTeamMember } from "@/lib/auth";
 import { recoverStuckQuietly } from "@/lib/proposal/watchdog";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cn } from "@/lib/cn";
@@ -98,7 +98,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fmtDate = (iso: string | null) => (iso ? formatCallDate(String(iso).slice(0, 10)) : "");
 
 async function Editor({ params }: { params: Params }) {
-  const user = await requireUser();
+  const user = await requireTeamMember();
   const { id } = await params;
   if (!UUID.test(id)) notFound();
 

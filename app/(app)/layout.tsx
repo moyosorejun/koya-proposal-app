@@ -59,9 +59,6 @@ function SidebarBody({ inSheet = false }: { inSheet?: boolean }) {
           <Wordmark />
         </Link>
       )}
-      <ButtonLink href="/proposals/new" aria-label="New proposal" title="New proposal" className="mx-1 mb-[18px]">
-        <PlusIcon /> <span className="nav-text">New proposal</span>
-      </ButtonLink>
       <Suspense fallback={<SidebarFallback />}>
         <SidebarUser />
       </Suspense>
@@ -104,6 +101,11 @@ async function SidebarUser() {
 
   return (
     <>
+      {user?.role !== "admin" && (
+        <ButtonLink href="/proposals/new" aria-label="New proposal" title="New proposal" className="mx-1 mb-[18px]">
+          <PlusIcon /> <span className="nav-text">New proposal</span>
+        </ButtonLink>
+      )}
       <NavLinks items={navItemsFor(user, { approvals })} />
       {/* Open by default; "Collapse" sits just above the account row. Desktop only: the mobile sheet has its own close. */}
       <div className="mt-auto hidden pb-2 md:block">

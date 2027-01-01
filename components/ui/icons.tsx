@@ -51,6 +51,13 @@ export const StampIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const GaugeIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 14l4-4" />
+    <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+  </Svg>
+);
+
 export const UsersIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />

@@ -14,7 +14,7 @@ import { RefreshButton } from "@/components/ui/refresh-button";
 import { Skeleton, SkeletonRows } from "@/components/ui/skeleton";
 import { StatusChip } from "@/components/ui/status-chip";
 import { WaitingStrip } from "@/components/ui/waiting-strip";
-import { requireUser } from "@/lib/auth";
+import { requireTeamMember } from "@/lib/auth";
 import { recoverStuckQuietly } from "@/lib/proposal/watchdog";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cn } from "@/lib/cn";
@@ -89,7 +89,7 @@ function dashboardHref(tab: TabKey, query: string): string {
 }
 
 async function Dashboard({ searchParams }: { searchParams: SearchParams }) {
-  const user = await requireUser();
+  const user = await requireTeamMember();
   const params = await searchParams;
   const tab = parseTab(params.tab);
   const query = normaliseQuery(params.q);

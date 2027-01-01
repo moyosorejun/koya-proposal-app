@@ -79,7 +79,7 @@ function notifyLater(kind: NotifyKind, proposalId: string, actor: { id: string; 
 }
 
 async function signedIn() {
-  const auth = await authorizeAction();
+  const auth = await authorizeAction({ roles: PROPOSAL_ROLES });
   if (!auth.ok) return { error: { ok: false, message: auth.message, at: Date.now() } satisfies ActionState };
   return { user: auth.user };
 }
@@ -156,7 +156,7 @@ async function openProposals(db: { from: ReturnType<typeof createAdminClient>["f
 
 /** Called by the intake's Review step: open proposals for the same client email or company (A18, E38). */
 export async function checkDuplicateAction(input: { company: string; email: string }): Promise<{ ok: true; total: number; matches: { id: string; company: string; owner: string; createdAt: string; status: string }[] } | { ok: false }> {
-  const auth = await authorizeAction();
+  const auth = await authorizeAction({ roles: PROPOSAL_ROLES });
   if (!auth.ok) return { ok: false };
   const typed = z.object({ company: z.string().max(200), email: z.string().max(320) }).safeParse(input);
   if (!typed.success) return { ok: false };

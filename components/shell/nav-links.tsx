@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { ActivityIcon, BookIcon, LayoutListIcon, StampIcon, UsersIcon } from "@/components/ui/icons";
+import { ActivityIcon, BookIcon, LayoutListIcon, StampIcon, UsersIcon, GaugeIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { activeHref, type NavIcon, type NavItem } from "./nav-items";
 
@@ -14,6 +14,7 @@ const ICONS: Record<NavIcon, React.ReactNode> = {
   terms: <BookIcon />,
   health: <ActivityIcon />,
   people: <UsersIcon />,
+  overview: <GaugeIcon />,
 };
 
 /** Sidebar navigation. The current page gets the soft teal highlight. */
