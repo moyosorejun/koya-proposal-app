@@ -41,13 +41,13 @@ export function PreviewButton({ clientName, companyName, salespersonName, dateLa
       className="fixed inset-0 z-[100] flex animate-fade-in justify-center bg-[rgb(12_20_26/0.72)] backdrop-blur-[3px]"
       onClick={(e) => e.target === e.currentTarget && setOpen(false)}
     >
-      <div className="relative flex h-full w-full max-w-[880px] flex-col px-3 py-4 sm:px-6 sm:py-8" onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
-        <div className="mb-3 flex items-center justify-between gap-3 text-white">
+      <div className="relative flex h-full w-full flex-col px-3 py-4 sm:px-6 sm:py-6" onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
+        <div className="mx-auto mb-3 flex w-full max-w-[210mm] items-center justify-between gap-3 text-white">
           <p className="min-w-0 text-[14px]">
             <span className="font-semibold">Preview</span>
             <span className="text-white/80">
               {" "}
-              · {gaps > 0 ? `${gaps} ${gaps === 1 ? "gap is" : "gaps are"} still marked "Needs input"` : "what the client will see"}
+              · {gaps > 0 ? `${gaps} ${gaps === 1 ? "gap is" : "gaps are"} still marked "Needs input"` : "A4, as the client will see it"}
             </span>
           </p>
           <button
@@ -60,43 +60,43 @@ export function PreviewButton({ clientName, companyName, salespersonName, dateLa
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto rounded-[6px] shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]">
-          <article className="bg-paper">
-            <header className="border-b border-line px-7 pt-14 pb-10 sm:px-16 sm:pt-16">
-              <p className="text-[11px] font-bold tracking-[0.16em] text-primary">KOYA TALENT</p>
-              <p className="mt-10 text-[13px] text-faint">Proposal for</p>
-              <h1 className="mt-1 font-serif text-[36px] leading-[1.05] font-medium tracking-[-0.015em] text-ink sm:text-[46px]">{clientName}</h1>
-              <p className="mt-1 font-serif text-xl text-soft">{companyName}</p>
-              <dl className="mt-8 flex flex-wrap gap-x-8 gap-y-3 text-[13px] text-faint">
-                <div>
-                  <dt>Prepared by</dt>
-                  <dd className="text-[14px] font-semibold text-ink">{salespersonName}, Koya Talent</dd>
-                </div>
-                <div>
-                  <dt>Date</dt>
-                  <dd className="text-[14px] font-semibold text-ink">{dateLabel}</dd>
-                </div>
-              </dl>
+        {/* The scroll area. The sheet is A4: 210 mm wide, at least 297 mm tall, with the PDF's own margins
+            and type sizes (lib/pdf/proposal-pdf.tsx), and a faint line where each A4 page would end. */}
+        <div className="min-h-0 flex-1 overflow-auto" onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
+          <article
+            className="mx-auto min-h-[297mm] w-[210mm] max-w-full bg-paper pb-[56pt] shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]"
+            style={{ backgroundImage: "repeating-linear-gradient(to bottom, transparent 0, transparent calc(297mm - 1px), rgb(22 34 43 / 0.18) calc(297mm - 1px), rgb(22 34 43 / 0.18) 297mm)" }}
+          >
+            <header className="border-b border-line px-[56pt] pt-[52pt] pb-[34pt]">
+              <p className="text-[8.5pt] font-bold tracking-[0.2em] text-primary">KOYA TALENT</p>
+              <p className="mt-[30pt] text-[9.5pt] text-faint">Proposal for</p>
+              <h1 className="mt-[4pt] font-serif text-[30pt] leading-[1.1] text-ink">{clientName}</h1>
+              <p className="mt-[3pt] font-serif text-[15pt] text-soft">{companyName}</p>
+              <p className="mt-[18pt] text-[9pt] text-faint">
+                Prepared by {salespersonName}, Koya Talent · {dateLabel}
+              </p>
             </header>
-            {sections.map((section) => (
-              <section key={section.number} className="border-t border-line px-7 py-9 first-of-type:border-t-0 sm:px-16">
-                <p className="text-[12px] font-semibold text-faint">{section.number}</p>
-                <h2 className="mt-1 mb-4 font-serif text-[26px] leading-tight font-medium tracking-[-0.01em] text-ink">{section.title}</h2>
-                <div className="flex flex-col gap-6">
-                  {section.parts.map((part) => (
-                    <div key={part.key} className="flex flex-col gap-3">
-                      {part.subheading && <h3 className="font-serif text-[20px] font-medium text-ink">{part.subheading}</h3>}
-                      <MarkdownView source={part.text} document />
-                    </div>
-                  ))}
-                </div>
-              </section>
-            ))}
-            <footer className="border-t border-line px-7 pt-9 pb-14 font-serif text-[17px] text-soft sm:px-16">
-              <p>Warm regards,</p>
-              <p className="mt-3 font-semibold text-ink">{salespersonName}</p>
-              <p>Koya Talent</p>
-            </footer>
+            <div className="px-[56pt] pt-[26pt] font-serif text-[11.5pt] text-[#25323B] [&_li]:text-[11.5pt] [&_li]:leading-[18pt] [&_p]:text-[11.5pt] [&_p]:leading-[18pt]">
+              {sections.map((section) => (
+                <section key={section.number} className="mb-[18pt]">
+                  <p className="font-sans text-[8.5pt] font-bold text-faint">{section.number}</p>
+                  <h2 className="mb-[8pt] font-serif text-[18pt] text-ink">{section.title}</h2>
+                  <div className="flex flex-col gap-[6pt]">
+                    {section.parts.map((part) => (
+                      <div key={part.key} className="flex flex-col gap-[4pt]">
+                        {part.subheading && <h3 className="mt-[6pt] font-serif text-[12.5pt] font-bold text-ink">{part.subheading}</h3>}
+                        <MarkdownView source={part.text} document />
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ))}
+              <footer className="mt-[10pt] border-t border-line pt-[14pt]">
+                <p>Warm regards,</p>
+                <p className="mt-[8pt] font-bold text-ink">{salespersonName}</p>
+                <p>Koya Talent</p>
+              </footer>
+            </div>
           </article>
         </div>
       </div>
