@@ -33,6 +33,7 @@ import { isProposalStatus, type ProposalStatus } from "@/lib/status";
 import { createClient } from "@/lib/supabase/server";
 import { viewerTimeZone } from "@/lib/time-zone-server";
 import { ActivityAll } from "./activity-all";
+import { PreviewButton } from "./preview-button";
 import { ActionsPanel } from "./actions-panel";
 import { ClientLink } from "./client-link";
 import { ContentsMenu, type ContentsItem } from "./contents-menu";
@@ -356,7 +357,21 @@ async function Editor({ params }: { params: Params }) {
           {roleVerb({ role: user.role, isOwner, status })} <b className="font-semibold text-ink">{user.fullName}</b>
           <RoleTag className="ml-1.5 align-[1px]">{ROLE_WORD[user.role]}</RoleTag>
         </span>
-        <div className="ml-auto lg:ml-0">
+        <div className="ml-auto flex flex-wrap items-center gap-2 lg:ml-0">
+          {sections.length > 0 && (
+            <PreviewButton
+              clientName={p.client_name}
+              companyName={p.company_name}
+              salespersonName={p.salesperson_name}
+              dateLabel={formatCallDate(p.date_of_call)}
+              gaps={totalGaps}
+              sections={DOCUMENT_LAYOUT.map((block) => ({
+                number: block.number,
+                title: block.title,
+                parts: block.parts.map((part) => ({ key: part.key, subheading: part.subheading ?? null, text: (byKey.get(part.key as SectionKey)?.content as string | undefined) ?? "" })),
+              }))}
+            />
+          )}
           <ActionsPanel
             proposalId={id}
             status={status}
