@@ -10,7 +10,8 @@ const PATTERNS = [
   [/<evidence folder link>|<total>/g, "a value to add"],
   [/\bTODO\b/g, "TODO"],
   [/localhost/g, "a localhost link"],
-  [/\bss_[a-z0-9]{6,}\b/g, "a screenshot ID to replace with its evidence link"],
+  // A screenshot ID is fine once it carries its page in the evidence PDF (p.12 `ss_...`).
+  [/(?<!p\.\d{1,2} `)\bss_[a-z0-9]{6,}\b/g, "a screenshot ID without its evidence PDF page"],
 ];
 
 let left = 0;

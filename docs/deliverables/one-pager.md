@@ -13,7 +13,7 @@ Intake form (11 fields + notes or a .docx)  ->  Claude drafts 7 sections  ->  sa
 ```
 
 ## Stack and model
-Next.js 16 on Vercel (Dublin, next to the database) · Supabase Postgres, Auth, row-level security · Claude `claude-sonnet-5-6` through the Anthropic SDK (one call per draft, one per section revision, `max_tokens` 16,000, at most 2 retries) · Gmail SMTP through Nodemailer · PDF with React-PDF. **Cost:** about `<Mo fills from Health, Claude usage: average per proposal>` per proposal, `<total>` of the $75 cap used so far.
+Next.js 16 on Vercel (Dublin, next to the database) · Supabase Postgres, Auth, row-level security · Claude `claude-sonnet-5-6` through the Anthropic SDK (one call per draft, one per section revision, `max_tokens` 16,000, at most 2 retries) · Gmail SMTP through Nodemailer · PDF with React-PDF. **Cost:** about $0.017 per proposal (Health, Claude usage, 31 Dec), $0.18 of the $75 cap used across 16 calls in testing.
 
 ## How human control is enforced
 - Claude writes section bodies only. Client, company, salesperson and call date are inserted by code. Missing facts become `[Needs input: ...]`, which blocks Submit.
@@ -26,7 +26,7 @@ Next.js 16 on Vercel (Dublin, next to the database) · Supabase Postgres, Auth, 
 Every outside dependency has a designed and tested failure path: Claude, database, sign-in service, Gmail, PDF, logging, the daily job. Each failure shows what failed and what to do, leaves the proposal recoverable (Retry, Recover draft with no new Claude call, "I checked the Sent folder" before a re-send), and is logged. A stuck check frees proposals left half-way by a crash. An admin **Health** page shows every source live, and **TEST MODE** forces any failure once, safely, for demos and tests.
 
 ## Testing
-529 automated tests (service rules, fact check, failure paths, conflicts, notifications, usage). All 7 PRD tests and 24 edge cases run on the live site with screenshots (`<evidence folder link>`). Bugs found by testing, and their fixes, are in the fix log.
+529 automated tests (service rules, fact check, failure paths, conflicts, notifications, usage). All 7 PRD tests and 24 edge cases run on the live site with screenshots (https://drive.google.com/drive/folders/13WAwkAJOor5BUCIBap3I2QBRys8QNtH2?usp=sharing). Bugs found by testing, and their fixes, are in the fix log.
 
 ## What I would do next
 Real e-signature and "Accept proposal" for the client; a library of past proposals to draft from; per-team cost limits; Slack notifications; a background job queue instead of in-request work for long steps.
