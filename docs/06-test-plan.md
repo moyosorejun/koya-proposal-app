@@ -40,7 +40,7 @@ Rows 1 to 6 were run in one final pass on the live site on 31 Dec (prompt: `docs
 | E28 PDF fails, nothing emailed (TEST MODE `pdf`) | Pass (31 Dec) | `ss_6435iyy52` |
 | E29 email server refuses, Retry is safe (TEST MODE `smtp`) | Pass (31 Dec) | `ss_2364mublp` |
 | E34 logging fails, the step says so (TEST MODE `logging`) | Pass (31 Dec); Health lists it under "Activity log could not be written" | `ss_1894d27l5`, `ss_8439dqqbl` |
-| E35 Health shows each source, with the database check | Pass (31 Dec): Database, Sign-in, Claude, Gmail, Settings, Stuck check cards | `ss_9758dv7xx`, `ss_4528ohb7p` |
+| E35 Health shows each source, with the database check | Pass (31 Dec): Database, Sign-in, Claude, Gmail, Settings, Stuck check cards | `ss_4528ohb7p` (Phase 4 evidence.pdf p.1) |
 | E39 email times out after hand-over: uncertain, tick box before Retry (TEST MODE `smtp_uncertain`) | Pass (31 Dec), see E39 above | `ss_7631v84gn` |
 | E40 save fails after Claude wrote: Recover draft, no new Claude call (TEST MODE `db_save`) | Pass (31 Dec): all 7 sections back, "No new Claude call, no cost" in Activity | `ss_2634mnkeq`, `ss_2398yusdg` |
 | E41 stuck in generating: reload shows "Timed out, please retry" (TEST MODE `stuck`) | Pass (31 Dec): "The stuck check found this proposal in generating ... moved it to generation failed (Retry is open)." | `ss_1131btb9r`, `ss_7336okwmq`, `ss_9900ci1p1` |
