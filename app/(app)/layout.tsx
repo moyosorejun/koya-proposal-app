@@ -118,7 +118,7 @@ async function SidebarUser() {
               <p className="truncate text-[13.5px] font-semibold text-ink">{user.fullName}</p>
               <p className="text-[12px] text-faint">
                 {ROLE_LABELS[user.role]}
-                {user.isAdmin ? " · Admin" : ""}
+                {user.isAdmin && user.role !== "admin" ? " · Admin" : ""}
               </p>
             </div>
           </>

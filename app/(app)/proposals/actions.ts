@@ -6,7 +6,7 @@ import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
-import { authorizeAction } from "@/lib/auth";
+import { PROPOSAL_ROLES, authorizeAction } from "@/lib/auth";
 import { makeClaude } from "@/lib/ai/client";
 import { appEnv } from "@/lib/env";
 import { normaliseLineBreaks, parseIntakeForm, type FieldErrors } from "@/lib/intake";
@@ -87,7 +87,7 @@ async function signedIn() {
 // ------------------------------------------------------------------ intake + generate
 
 export async function createAndGenerate(_prev: IntakeState, formData: FormData): Promise<IntakeState> {
-  const auth = await authorizeAction();
+  const auth = await authorizeAction({ roles: PROPOSAL_ROLES });
   if (!auth.ok) return { error: auth.message, fieldErrors: {}, values: {}, at: Date.now() };
 
   // A3 / rule 9: the form is checked before anything is saved or any Claude call is made (E2, E5, E6, E7).
@@ -347,7 +347,7 @@ export type DocumentState =
 
 /** Reads the text out of an uploaded file. Nothing is stored yet: the text is saved with the proposal. */
 export async function extractDocumentAction(formData: FormData): Promise<DocumentState> {
-  const auth = await authorizeAction();
+  const auth = await authorizeAction({ roles: PROPOSAL_ROLES });
   if (!auth.ok) return { ok: false, message: auth.message };
   const file = formData.get("file");
   if (!(file instanceof File)) return { ok: false, message: "Choose a file first." };
@@ -373,7 +373,7 @@ export async function extractDocumentAction(formData: FormData): Promise<Documen
 export type FillState = { ok: true; message: string; fields: Record<string, string> } | { ok: false; message: string };
 
 export async function fillFromDocumentAction(input: { text: string; filename: string }): Promise<FillState> {
-  const auth = await authorizeAction();
+  const auth = await authorizeAction({ roles: PROPOSAL_ROLES });
   if (!auth.ok) return { ok: false, message: auth.message };
   const parsed = z.object({ text: z.string().max(MAX_TEXT_CHARS), filename: z.string().max(120) }).safeParse(input);
   if (!parsed.success) return { ok: false, message: "The document could not be read. Upload it again." };

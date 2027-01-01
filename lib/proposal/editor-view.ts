@@ -123,7 +123,7 @@ export function showChangesSince(status: ProposalStatus, hasComment: boolean): b
 
 // ---------------------------------------------------------------- who is looking
 
-export type ViewerFacts = { role: "salesperson" | "approver"; isOwner: boolean; status: ProposalStatus };
+export type ViewerFacts = { role: "salesperson" | "approver" | "admin"; isOwner: boolean; status: ProposalStatus };
 
 /** "Reviewing as", "Editing as" or "Viewing as", so nobody wonders what they can do here. */
 export function roleVerb({ role, isOwner, status }: ViewerFacts): "Reviewing as" | "Editing as" | "Viewing as" {

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ChevronRightIcon } from "@/components/ui/icons";
 import { Skeleton } from "@/components/ui/skeleton";
-import { requireUser } from "@/lib/auth";
+import { PROPOSAL_ROLES, requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { IntakeForm } from "./intake-form";
 
@@ -59,7 +59,8 @@ function FormSkeleton() {
 }
 
 async function FormForUser() {
-  const user = await requireUser();
+  // D62: an admin manages people, not proposals.
+  const user = await requireRole(...PROPOSAL_ROLES);
   // D42: the active standard terms, offered on the Commercials step. If they cannot load, the form still works without them.
   const db = await createClient();
   const { data: terms } = await db.from("standard_terms").select("id, label, body").eq("active", true).order("position").order("label");

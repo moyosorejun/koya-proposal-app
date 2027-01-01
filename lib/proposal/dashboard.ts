@@ -21,7 +21,7 @@ export type DashProposal = {
   view_count: number;
 };
 
-export type Person = { name: string; role: "salesperson" | "approver" };
+export type Person = { name: string; role: "salesperson" | "approver" | "admin" };
 
 /** Facts from other tables, keyed by proposal id. */
 export type DashFacts = {
@@ -36,9 +36,9 @@ export type DashFacts = {
   people: Map<string, Person>;
 };
 
-export type Viewer = { id: string; role: "salesperson" | "approver" };
+export type Viewer = { id: string; role: "salesperson" | "approver" | "admin" };
 
-export const ROLE_WORD: Record<Person["role"], string> = { salesperson: "Salesperson", approver: "Approver" };
+export const ROLE_WORD: Record<Person["role"], string> = { salesperson: "Salesperson", approver: "Approver", admin: "Admin" };
 
 // ---------------------------------------------------------------- time
 

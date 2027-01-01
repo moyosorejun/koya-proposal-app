@@ -1,6 +1,6 @@
 // D27: a nav link appears only once its page exists (08: no dead buttons).
 // Each later phase switches its link on here.
-export type NavIcon = "proposals" | "approvals" | "terms" | "health";
+export type NavIcon = "proposals" | "approvals" | "terms" | "health" | "people";
 export type NavItem = {
   href: string;
   label: string;
@@ -16,6 +16,7 @@ const NAV: Array<NavItem & { ready: boolean; adminOnly?: boolean }> = [
   // Approvals is the dashboard filtered to "Awaiting approval": a real link, not a second page to maintain.
   { href: "/proposals?tab=awaiting", label: "Approvals", icon: "approvals", ready: true, group: "main" },
   { href: "/terms", label: "Standard terms", icon: "terms", ready: true, group: "workspace" }, // Phase 3 (D42): everyone reads, admins edit
+  { href: "/admin/people", label: "People", icon: "people", ready: true, adminOnly: true, group: "workspace" }, // D62: admin adds people and sets roles
   { href: "/admin/health", label: "Health", icon: "health", ready: true, adminOnly: true, group: "workspace" }, // Phase 4a
 ];
 

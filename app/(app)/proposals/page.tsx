@@ -112,9 +112,11 @@ async function Dashboard({ searchParams }: { searchParams: SearchParams }) {
         </h1>
         <PromiseLine className="mt-3" />
       </div>
-      <ButtonLink href="/proposals/new" className="h-10">
-        <PlusIcon /> New proposal
-      </ButtonLink>
+      {user.role !== "admin" && (
+        <ButtonLink href="/proposals/new" className="h-10">
+          <PlusIcon /> New proposal
+        </ButtonLink>
+      )}
     </div>
   );
 
@@ -139,9 +141,11 @@ async function Dashboard({ searchParams }: { searchParams: SearchParams }) {
         <EmptyState
           title="No proposals yet"
           action={
-            <ButtonLink href="/proposals/new">
-              <PlusIcon /> New proposal
-            </ButtonLink>
+            user.role === "admin" ? undefined : (
+              <ButtonLink href="/proposals/new">
+                <PlusIcon /> New proposal
+              </ButtonLink>
+            )
           }
         >
           Start with the notes from a discovery call. Claude drafts the proposal, you shape it, an approver signs it off, and it goes to the client.

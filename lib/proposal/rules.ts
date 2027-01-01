@@ -2,7 +2,7 @@
 // (with their "why not" reasons, 08) and the server checks (which never trust the button).
 import type { ProposalStatus } from "@/lib/status";
 
-export type Actor = { id: string; role: "salesperson" | "approver" };
+export type Actor = { id: string; role: "salesperson" | "approver" | "admin" };
 export type ProposalFacts = { status: ProposalStatus; createdBy: string };
 
 /** null = allowed; a string = the reason it is not (shown next to the disabled button). */

@@ -10,7 +10,7 @@ export function initialsOf(name: string): string {
 }
 
 /** A small round initials badge. Approvers are lilac, salespeople teal, so roles read at a glance (with the role in text too). */
-export function Initials({ name, role, size = "md", className }: { name: string; role?: "salesperson" | "approver" | null; size?: "sm" | "md"; className?: string }) {
+export function Initials({ name, role, size = "md", className }: { name: string; role?: "salesperson" | "approver" | "admin" | null; size?: "sm" | "md"; className?: string }) {
   return (
     <span
       aria-hidden="true"
@@ -27,7 +27,7 @@ export function Initials({ name, role, size = "md", className }: { name: string;
 }
 
 /** Name with the role right beside it (D41: every name shows its role). */
-export function Person({ name, roleLabel, role }: { name: string; roleLabel?: string | null; role?: "salesperson" | "approver" | null }) {
+export function Person({ name, roleLabel, role }: { name: string; roleLabel?: string | null; role?: "salesperson" | "approver" | "admin" | null }) {
   return (
     <span className="flex items-center gap-2.5 leading-tight whitespace-nowrap">
       <Initials name={name} role={role} size="sm" />

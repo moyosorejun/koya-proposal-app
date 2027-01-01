@@ -6,7 +6,10 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AUTH_UNAVAILABLE, isAuthOutage } from "@/lib/sign-in-failure";
 
-export type Role = "salesperson" | "approver";
+export type Role = "salesperson" | "approver" | "admin";
+
+/** The roles that work on proposals. An admin manages people and the Health page, not proposals (D62). */
+export const PROPOSAL_ROLES: Role[] = ["salesperson", "approver"];
 
 export type CurrentUser = {
   id: string;
@@ -33,6 +36,7 @@ export const MESSAGES = {
 export const ROLE_LABELS: Record<Role, string> = {
   salesperson: "Salesperson",
   approver: "Approver",
+  admin: "Admin",
 };
 
 /**
