@@ -17,10 +17,12 @@ export function LoginForm() {
   // After signing out, Back stops here (Mo, 1 Jan): the pages of the account that just signed out are
   // behind this point in the browser history, and a website cannot delete history, so pressing Back on
   // this page keeps you on it instead of stepping back into them.
+  // The extra history step copies Next's own history state: a step without it makes Next reload the
+  // whole page on Back, which showed as a flicker. With it, Back here changes nothing on screen.
   useEffect(() => {
     if (!signedOut) return;
-    window.history.pushState({ koyaSignedOut: true }, "", window.location.href);
-    const stay = () => window.history.pushState({ koyaSignedOut: true }, "", window.location.href);
+    const stay = () => window.history.pushState(window.history.state, "", window.location.href);
+    stay();
     window.addEventListener("popstate", stay);
     return () => window.removeEventListener("popstate", stay);
   }, [signedOut]);
