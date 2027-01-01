@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -14,18 +14,6 @@ export function LoginForm() {
   const params = useSearchParams();
   const signedOut = params.get("signed_out") === "1";
 
-  // After signing out, Back stops here (Mo, 1 Jan): the pages of the account that just signed out are
-  // behind this point in the browser history, and a website cannot delete history, so pressing Back on
-  // this page keeps you on it instead of stepping back into them.
-  // The extra history step copies Next's own history state: a step without it makes Next reload the
-  // whole page on Back, which showed as a flicker. With it, Back here changes nothing on screen.
-  useEffect(() => {
-    if (!signedOut) return;
-    const stay = () => window.history.pushState(window.history.state, "", window.location.href);
-    stay();
-    window.addEventListener("popstate", stay);
-    return () => window.removeEventListener("popstate", stay);
-  }, [signedOut]);
   const next = params.get("next") ?? "";
   // The proxy or a page sends people here when the sign-in service did not answer (Phase 4a).
   const authDown = params.get("reason") === "auth_unavailable";
