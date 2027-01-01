@@ -98,7 +98,11 @@ export function cleanFill(fields: Partial<Record<FillField, string>>, documentTe
   const doc = squash(documentText);
   for (const f of FILL_FIELDS) {
     const v = (fields[f] ?? "").replace(/\r\n?/g, "\n").trim();
-    if (!v || /^(tbd|tbc|n\/?a|unknown|none)\.?$/i.test(v)) continue;
+    if (!v || /^(tbd|tbc|n\/?a|unknown|none)\.?$/i.test(v)) {
+      // A missing client detail is named, so the salesperson knows which box to type.
+      if ((CLIENT_FILL_FIELDS as readonly string[]).includes(f)) dropped.push(f);
+      continue;
+    }
     if (f === "date_of_call") {
       const real = /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
       if (real && v <= today && dateInDocument(v, documentText)) out[f] = v;

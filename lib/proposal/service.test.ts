@@ -590,12 +590,12 @@ describe("fill from document and uploaded documents (D46, E8)", () => {
     expect(calls.find((c) => c.table === "ai_calls" && c.op === "insert")!.values).toMatchObject({ proposal_id: null, purpose: "fill" });
   });
 
-  it("refuses a second fill from the same document, without calling Claude", async () => {
+  it("allows the same document again (D63), still within the daily limit", async () => {
     const { db } = world({ earlier: [{ id: "e1" }] });
     const { make: m, create } = make(fillReply(all));
-    const r = await fillIntakeFromDocument(db, owner, "Same notes", "notes.docx", m);
-    expect(r.message).toMatch(/already used/);
-    expect(create).not.toHaveBeenCalled();
+    const r = await fillIntakeFromDocument(db, owner, "Same notes: three senior hires, 8 weeks, £12,500.", "notes.docx", m);
+    expect(r.ok).toBe(true);
+    expect(create).toHaveBeenCalledTimes(1);
   });
 
   it("stops at the daily limit", async () => {

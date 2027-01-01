@@ -391,9 +391,9 @@ export async function fillIntakeFromDocument(
   if (text.length > LIMITS.supporting_text) return { ok: false, message: "This document is too long to fill from. Upload a shorter one." };
   const hash = createHash("sha256").update(text).digest("hex");
 
-  // One fill per document (D46): the same text cannot be sent to Claude twice by this person.
-  const [{ data: earlier, error: earlierError }, { count, error: countError }] = await Promise.all([
-    db.from("proposal_events").select("id").eq("type", "document_filled").eq("actor_id", user.id).contains("detail", { sha256: hash }).limit(1),
+  // D63: the same notes may be used again (a new proposal for the same client, or a reviewer trying the
+  // sample file). Cost stays bounded by the daily limit below (CLAUDE.md rule 9).
+  const [{ count, error: countError }] = await Promise.all([
     db
       .from("ai_calls")
       .select("id", { count: "exact", head: true })
@@ -401,8 +401,7 @@ export async function fillIntakeFromDocument(
       .eq("created_by", user.id)
       .gte("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()),
   ]);
-  if (earlierError || countError) return { ok: false, message: "Could not check earlier fills. Try again in a minute, or type the fields by hand." };
-  if (earlier && earlier.length > 0) return { ok: false, message: "This document was already used to fill a form. Edit the fields by hand, or upload a different document." };
+  if (countError) return { ok: false, message: "Could not check earlier fills. Try again in a minute, or type the fields by hand." };
   if ((count ?? 0) >= MAX_FILLS_PER_DAY) {
     await log.event({ type: "fill_refused", status: "info", message: `${user.fullName} reached the daily limit of ${MAX_FILLS_PER_DAY} document fills.` });
     return log.result({ ok: false, message: `You have filled from ${MAX_FILLS_PER_DAY} documents today, the daily limit. Type the fields by hand.` });
@@ -431,7 +430,7 @@ export async function fillIntakeFromDocument(
   }
   const { fields, dropped } = cleanFill(result.output.fields, text, new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" }));
   const names = Object.keys(fields);
-  const droppedNote = dropped.length ? ` Not filled, because the document does not state them exactly: ${dropped.map((f) => FIELD_LABELS[f].toLowerCase()).join(", ")}. Type those by hand.` : "";
+  const droppedNote = dropped.length ? ` Not filled, because the document does not state them (or not exactly): ${dropped.map((f) => FIELD_LABELS[f].toLowerCase()).join(", ")}. Type those by hand.` : "";
   await log.event({
     type: "document_filled",
     status: "success",

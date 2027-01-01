@@ -25,9 +25,9 @@ describe("cleanFill keeps client details only when the document states them (D63
     expect(r.fields).toEqual({ salesperson_name: "Jordan Ellis" });
   });
   it("drops a future or impossible date, and empty or TBD values", () => {
-    const r = cleanFill({ date_of_call: "2027-02-30", proposed_timeline: "TBD", project_scope: "" }, "Call on 30 February 2027", "2027-01-01");
-    expect(r.dropped).toEqual(["date_of_call"]);
-    expect(r.fields).toEqual({});
+    const r = cleanFill({ client_name: "Amaka Obi", company_name: "Lumen", salesperson_name: "Jordan", date_of_call: "2027-02-30", proposed_timeline: "TBD", project_scope: "" }, "Amaka Obi of Lumen met Jordan. Call on 30 February 2027", "2027-01-01");
+    expect(r.dropped).toEqual(["client_email", "date_of_call"]);
+    expect(r.fields).toEqual({ client_name: "Amaka Obi", company_name: "Lumen", salesperson_name: "Jordan" });
   });
 });
 
