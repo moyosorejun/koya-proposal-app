@@ -59,6 +59,8 @@ function IntakeFormBody({
   const [restored, setRestored] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [doc, setDoc] = useState<UploadedDoc | null>(null);
+  const [docNote, setDocNote] = useState<string | null>(null);
+  const [docFilled, setDocFilled] = useState(false);
   /** Fields Claude filled from the document, and from which file: shown with a "check it" hint. */
   const [filledFrom, setFilledFrom] = useState<Record<string, string>>({});
   const confirmed = useRef(false);
@@ -157,6 +159,8 @@ function IntakeFormBody({
     setValues({ salesperson_name: defaultSalesperson });
     setClientErrors({});
     setRestored(false);
+    setDocNote(null);
+    setDocFilled(false);
     setStep(0);
     setFieldsKey((k) => k + 1);
   };
@@ -264,7 +268,7 @@ function IntakeFormBody({
               </p>
             </div>
             <div className={cn("grid gap-5", i === 0 && "sm:grid-cols-2")}>
-              {i === 0 && <DocumentUpload doc={doc} onDoc={setDoc} onFill={applyFill} disabled={pending} />}
+              {i === 0 && <DocumentUpload doc={doc} onDoc={setDoc} onFill={applyFill} disabled={pending} note={docNote} setNote={setDocNote} filled={docFilled} setFilled={setDocFilled} />}
               {i === 2 && terms.length > 0 && (
                 <div>
                   <p className="text-[13.5px] font-semibold text-ink">Standard terms</p>

@@ -19,19 +19,26 @@ export function DocumentUpload({
   onDoc,
   onFill,
   disabled,
+  note,
+  setNote,
+  filled,
+  setFilled,
 }: {
   doc: UploadedDoc | null;
   onDoc: (doc: UploadedDoc | null) => void;
   /** Receives the filled fields; the form keeps anything already typed. */
   onFill: (fields: Record<string, string>, filename: string) => number;
   disabled: boolean;
+  /** Kept by the form, not here: filling the boxes redraws the form, which would wipe this box's own state (T-F3, 1 Jan). */
+  note: string | null;
+  setNote: (note: string | null) => void;
+  filled: boolean;
+  setFilled: (filled: boolean) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [reading, startReading] = useTransition();
   const [filling, startFilling] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const [filled, setFilled] = useState(false);
   const seconds = useElapsedSeconds(filling);
   const busy = reading || filling || disabled;
 
